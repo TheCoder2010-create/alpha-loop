@@ -1,0 +1,26 @@
+[package]
+name = "qfactor"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Quantitative factor evaluator CLI"
+
+[lib]
+name = "qfactor"
+path = "src/lib.rs"
+
+[[bin]]
+name = "qfactor"
+path = "src/main.rs"
+
+[dependencies]
+clap        = { version = "4",  features = ["derive"] }
+csv         = "1"
+serde       = { version = "1",  features = ["derive"] }
+serde_json  = "1"
+anyhow      = "1"
+chrono      = { version = "0.4", features = ["serde"] }
+
+[dev-dependencies]
+approx = "0.5"

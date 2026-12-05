@@ -1,0 +1,40 @@
+# ---- data & artifacts ----
+data/
+
+# ---- Rust build artifacts ----
+target/
+rust/target/
+
+# ---- Python virtual environment ----
+.venv/
+
+# ---- Secrets & local config ----
+.env
+.env.*
+!.env.example
+
+# ---- Python cache ----
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# ---- Test / coverage ----
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- Jupyter ----
+.ipynb_checkpoints/
+*.ipynb
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
