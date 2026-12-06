@@ -14,7 +14,7 @@ use qfactor::splits::{build_walk_forward, build_splits, mean_std};
 
 fn make_signal(_rows: &[(&str, &str, f64)]) -> qfactor::data::Panel {
     let mut panel: qfactor::data::Panel = BTreeMap::new();
-    for &(d, a, v) in rows {
+    for &(d, a, v) in _rows {
         panel.entry(d.to_owned()).or_default().insert(a.to_owned(), v);
     }
     panel
@@ -22,7 +22,7 @@ fn make_signal(_rows: &[(&str, &str, f64)]) -> qfactor::data::Panel {
 
 fn make_prices(_rows: &[(&str, &str, f64)]) -> qfactor::data::Panel {
     let mut panel: qfactor::data::Panel = BTreeMap::new();
-    for &(d, a, v) in rows {
+    for &(d, a, v) in _rows {
         panel.entry(d.to_owned()).or_default().insert(a.to_owned(), v);
     }
     panel
