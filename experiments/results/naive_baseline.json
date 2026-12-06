@@ -1,0 +1,701 @@
+{
+  "config": {
+    "n_seeds": 20,
+    "n_noise_per_seed": 200,
+    "n_oracle_signals": 4,
+    "market_cfg": {
+      "n_assets": 30,
+      "n_days": 400
+    },
+    "eval_cfg": {
+      "folds": 4,
+      "horizon_days": 5,
+      "embargo_days": 2
+    },
+    "rules": {
+      "naive_t_threshold": 2.0,
+      "fdr_alpha": 0.05,
+      "val_t_threshold": 1.65
+    }
+  },
+  "aggregate": {
+    "mean_n_noise": 200.0,
+    "mean_n_oracle": 4.0,
+    "mean_fp_rule0": 0.60875,
+    "mean_recall_rule0": 0.8125,
+    "mean_fp_rule1": 0.58275,
+    "mean_recall_rule1": 0.8,
+    "mean_fp_rule2": 0.5485,
+    "mean_recall_rule2": 0.775,
+    "std_fp_rule0": 0.15032360925682964,
+    "std_recall_rule0": 0.10825317547305482,
+    "std_fp_rule1": 0.16252288300420958,
+    "std_recall_rule1": 0.09999999999999999,
+    "std_fp_rule2": 0.14118339137448144,
+    "std_recall_rule2": 0.075,
+    "n_seeds_completed": 20,
+    "total_elapsed_seconds": 2175.991714
+  },
+  "per_seed": [
+    {
+      "seed": 1,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.575,
+      "recall_rule0": 1.0,
+      "fp_rule1": 0.455,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.45,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 5.9619992786780704,
+          "val_t": 6.021483020421517
+        },
+        {
+          "name": "weak",
+          "sel_t": 2.0459691304694663,
+          "val_t": 1.3033900214269443
+        },
+        {
+          "name": "interaction",
+          "sel_t": 4.164362772242486,
+          "val_t": 3.7661556519344117
+        },
+        {
+          "name": "decaying",
+          "sel_t": 5.9619992786780704,
+          "val_t": 6.021483020421517
+        }
+      ]
+    },
+    {
+      "seed": 2,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.385,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.34,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.335,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 7.669190568493838,
+          "val_t": 5.320742847453663
+        },
+        {
+          "name": "weak",
+          "sel_t": -0.6205407852337957,
+          "val_t": 0.6185765280292483
+        },
+        {
+          "name": "interaction",
+          "sel_t": 5.931788083699352,
+          "val_t": 4.066004597428547
+        },
+        {
+          "name": "decaying",
+          "sel_t": 7.669190568493838,
+          "val_t": 5.320742847453663
+        }
+      ]
+    },
+    {
+      "seed": 3,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.605,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.59,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.585,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 6.316566840898897,
+          "val_t": 5.193552268828499
+        },
+        {
+          "name": "weak",
+          "sel_t": 0.7923218602063317,
+          "val_t": 1.2768946683252567
+        },
+        {
+          "name": "interaction",
+          "sel_t": 4.219429219309978,
+          "val_t": 3.9741152745126533
+        },
+        {
+          "name": "decaying",
+          "sel_t": 3.997112678786748,
+          "val_t": 3.7006198338207428
+        }
+      ]
+    },
+    {
+      "seed": 4,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.53,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.53,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.51,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 6.952142470651733,
+          "val_t": 7.137703975403574
+        },
+        {
+          "name": "weak",
+          "sel_t": 1.3230952472026578,
+          "val_t": 0.47277546624545136
+        },
+        {
+          "name": "interaction",
+          "sel_t": 5.81075294787549,
+          "val_t": 5.611193426190232
+        },
+        {
+          "name": "decaying",
+          "sel_t": 6.952142470651733,
+          "val_t": 7.137703975403574
+        }
+      ]
+    },
+    {
+      "seed": 5,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.565,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.545,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.455,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 6.640926856821735,
+          "val_t": 6.2784736550416875
+        },
+        {
+          "name": "weak",
+          "sel_t": 0.5278758274212554,
+          "val_t": -0.5486488175630031
+        },
+        {
+          "name": "interaction",
+          "sel_t": 6.306988645630779,
+          "val_t": 5.685767218624839
+        },
+        {
+          "name": "decaying",
+          "sel_t": 5.851331194407282,
+          "val_t": 6.591224214860639
+        }
+      ]
+    },
+    {
+      "seed": 6,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.635,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.635,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.635,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 7.812131302628747,
+          "val_t": 5.774770111296074
+        },
+        {
+          "name": "weak",
+          "sel_t": 1.6455965985102852,
+          "val_t": 0.9897327289208911
+        },
+        {
+          "name": "interaction",
+          "sel_t": 5.964273300035289,
+          "val_t": 5.428783390163677
+        },
+        {
+          "name": "decaying",
+          "sel_t": 7.763386241792681,
+          "val_t": 5.647356800620131
+        }
+      ]
+    },
+    {
+      "seed": 7,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.83,
+      "recall_rule0": 1.0,
+      "fp_rule1": 0.825,
+      "recall_rule1": 1.0,
+      "fp_rule2": 0.76,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 7.581697365866633,
+          "val_t": 6.938485003419144
+        },
+        {
+          "name": "weak",
+          "sel_t": 2.8447122250414654,
+          "val_t": 1.1821661687897325
+        },
+        {
+          "name": "interaction",
+          "sel_t": 5.280165072131311,
+          "val_t": 6.10806249143677
+        },
+        {
+          "name": "decaying",
+          "sel_t": 6.072846273349621,
+          "val_t": 5.162621967865458
+        }
+      ]
+    },
+    {
+      "seed": 8,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.61,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.58,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.57,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 7.023467743309249,
+          "val_t": 6.206645855292047
+        },
+        {
+          "name": "weak",
+          "sel_t": 0.6089224362060703,
+          "val_t": -0.4424675083130172
+        },
+        {
+          "name": "interaction",
+          "sel_t": 5.690544658393387,
+          "val_t": 5.6428559622201355
+        },
+        {
+          "name": "decaying",
+          "sel_t": 6.729592271966016,
+          "val_t": 5.6883832023673095
+        }
+      ]
+    },
+    {
+      "seed": 9,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.9,
+      "recall_rule0": 1.0,
+      "fp_rule1": 0.895,
+      "recall_rule1": 1.0,
+      "fp_rule2": 0.76,
+      "recall_rule2": 1.0,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 8.329495225005791,
+          "val_t": 5.953482245951385
+        },
+        {
+          "name": "weak",
+          "sel_t": 2.825029782977803,
+          "val_t": 1.7784437145275966
+        },
+        {
+          "name": "interaction",
+          "sel_t": 5.8923247030124974,
+          "val_t": 4.345400230102489
+        },
+        {
+          "name": "decaying",
+          "sel_t": 8.476219593668997,
+          "val_t": 6.189908262615013
+        }
+      ]
+    },
+    {
+      "seed": 10,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.535,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.515,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.495,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 8.32277327018418,
+          "val_t": 8.139436512357937
+        },
+        {
+          "name": "weak",
+          "sel_t": -0.7495348744483428,
+          "val_t": -0.3022573165828648
+        },
+        {
+          "name": "interaction",
+          "sel_t": 7.3093917227119745,
+          "val_t": 6.92697810027844
+        },
+        {
+          "name": "decaying",
+          "sel_t": 8.32277327018418,
+          "val_t": 8.139436512357937
+        }
+      ]
+    },
+    {
+      "seed": 11,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.77,
+      "recall_rule0": 1.0,
+      "fp_rule1": 0.76,
+      "recall_rule1": 1.0,
+      "fp_rule2": 0.75,
+      "recall_rule2": 1.0,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 6.082900378654879,
+          "val_t": 7.299135146217133
+        },
+        {
+          "name": "weak",
+          "sel_t": 2.582956857440042,
+          "val_t": 2.9010411404659515
+        },
+        {
+          "name": "interaction",
+          "sel_t": 4.8458646980515425,
+          "val_t": 6.235607506461587
+        },
+        {
+          "name": "decaying",
+          "sel_t": 4.6570849080204715,
+          "val_t": 5.778236379408456
+        }
+      ]
+    },
+    {
+      "seed": 12,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.585,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.53,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.53,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 6.6276941452992055,
+          "val_t": 6.028572485162798
+        },
+        {
+          "name": "weak",
+          "sel_t": 1.0305686886525594,
+          "val_t": 1.2288890254960316
+        },
+        {
+          "name": "interaction",
+          "sel_t": 4.941350518635493,
+          "val_t": 5.018572920848056
+        },
+        {
+          "name": "decaying",
+          "sel_t": 6.6276941452992055,
+          "val_t": 6.028572485162798
+        }
+      ]
+    },
+    {
+      "seed": 13,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.47,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.43,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.4,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 6.882161080869069,
+          "val_t": 5.098782345516165
+        },
+        {
+          "name": "weak",
+          "sel_t": 0.8607401971873833,
+          "val_t": 0.06209115629916111
+        },
+        {
+          "name": "interaction",
+          "sel_t": 5.2329599203867065,
+          "val_t": 4.187517490056166
+        },
+        {
+          "name": "decaying",
+          "sel_t": 6.823284448575706,
+          "val_t": 4.267849931704581
+        }
+      ]
+    },
+    {
+      "seed": 14,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.705,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.67,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.655,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 6.07041181629405,
+          "val_t": 4.4743397052544465
+        },
+        {
+          "name": "weak",
+          "sel_t": 0.9894450119929104,
+          "val_t": 1.785838695216025
+        },
+        {
+          "name": "interaction",
+          "sel_t": 5.487783361870128,
+          "val_t": 3.548074681147415
+        },
+        {
+          "name": "decaying",
+          "sel_t": 6.022570252326605,
+          "val_t": 4.731738209345286
+        }
+      ]
+    },
+    {
+      "seed": 15,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.67,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.66,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.65,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 6.879936134912064,
+          "val_t": 6.14876368271226
+        },
+        {
+          "name": "weak",
+          "sel_t": -1.6647216891572199,
+          "val_t": 0.4175346635788145
+        },
+        {
+          "name": "interaction",
+          "sel_t": 4.865691365796067,
+          "val_t": 5.324961651268802
+        },
+        {
+          "name": "decaying",
+          "sel_t": 5.8546005078713765,
+          "val_t": 4.597826823268371
+        }
+      ]
+    },
+    {
+      "seed": 16,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.27,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.215,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.2,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 4.498494940726157,
+          "val_t": 4.313637109434123
+        },
+        {
+          "name": "weak",
+          "sel_t": 0.44619080663612065,
+          "val_t": -0.13272799891853282
+        },
+        {
+          "name": "interaction",
+          "sel_t": 3.802304561135665,
+          "val_t": 3.997618089562366
+        },
+        {
+          "name": "decaying",
+          "sel_t": 3.6869255764598554,
+          "val_t": 3.3477175544142637
+        }
+      ]
+    },
+    {
+      "seed": 17,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.745,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.71,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.605,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 7.3176672143522845,
+          "val_t": 5.0889978181402755
+        },
+        {
+          "name": "weak",
+          "sel_t": 0.8331227584191385,
+          "val_t": 1.0969087536833562
+        },
+        {
+          "name": "interaction",
+          "sel_t": 6.155217200522844,
+          "val_t": 3.7617725044029418
+        },
+        {
+          "name": "decaying",
+          "sel_t": 6.487524106816522,
+          "val_t": 4.4924576734792225
+        }
+      ]
+    },
+    {
+      "seed": 18,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.455,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.44,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.44,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 6.938799319824061,
+          "val_t": 7.1662496628982915
+        },
+        {
+          "name": "weak",
+          "sel_t": 1.5704205994446638,
+          "val_t": 1.596958043580341
+        },
+        {
+          "name": "interaction",
+          "sel_t": 6.703135149899135,
+          "val_t": 6.737024618322218
+        },
+        {
+          "name": "decaying",
+          "sel_t": 6.879535312890085,
+          "val_t": 7.7332149827934495
+        }
+      ]
+    },
+    {
+      "seed": 19,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.79,
+      "recall_rule0": 1.0,
+      "fp_rule1": 0.785,
+      "recall_rule1": 1.0,
+      "fp_rule2": 0.65,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 5.080411191818838,
+          "val_t": 5.492863506758241
+        },
+        {
+          "name": "weak",
+          "sel_t": 2.8311903409421317,
+          "val_t": 0.7198472495063626
+        },
+        {
+          "name": "interaction",
+          "sel_t": 4.543687852588529,
+          "val_t": 5.023041301771344
+        },
+        {
+          "name": "decaying",
+          "sel_t": 4.3739386176434545,
+          "val_t": 4.311606885362683
+        }
+      ]
+    },
+    {
+      "seed": 20,
+      "n_noise": 200,
+      "n_oracle": 4,
+      "fp_rule0": 0.545,
+      "recall_rule0": 0.75,
+      "fp_rule1": 0.545,
+      "recall_rule1": 0.75,
+      "fp_rule2": 0.535,
+      "recall_rule2": 0.75,
+      "oracle_details": [
+        {
+          "name": "strong",
+          "sel_t": 6.59956635035632,
+          "val_t": 5.577452824630863
+        },
+        {
+          "name": "weak",
+          "sel_t": 0.7335286108553002,
+          "val_t": 0.6522325687184275
+        },
+        {
+          "name": "interaction",
+          "sel_t": 5.665746291154556,
+          "val_t": 5.148808304087621
+        },
+        {
+          "name": "decaying",
+          "sel_t": 6.095558117206758,
+          "val_t": 4.861502737232072
+        }
+      ]
+    }
+  ]
+}
