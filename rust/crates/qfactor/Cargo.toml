@@ -23,4 +23,5 @@ anyhow      = "1"
 chrono      = { version = "0.4", features = ["serde"] }
 
 [dev-dependencies]
-approx = "0.5"
+approx   = "0.5"
+tempfile = "3"
