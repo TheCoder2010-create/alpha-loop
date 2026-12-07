@@ -1,8 +1,8 @@
 {
   "seed": 1,
   "config": {
-    "n_assets": 20,
-    "n_days": 250,
+    "n_assets": 10,
+    "n_days": 80,
     "annual_vol": 0.3,
     "market_beta": 0.6,
     "market_vol": 0.18,
