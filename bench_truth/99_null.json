@@ -1,0 +1,31 @@
+{
+  "seed": 99,
+  "config": {
+    "n_assets": 20,
+    "n_days": 300,
+    "annual_vol": 0.3,
+    "market_beta": 0.6,
+    "market_vol": 0.18,
+    "drift": 0.08,
+    "target_ic_strong": 0.04,
+    "target_ic_weak": 0.015,
+    "target_ic_interaction": 0.025,
+    "target_ic_decaying_start": 0.035,
+    "base_volume": 1000000.0,
+    "vol_vol": 0.5
+  },
+  "params": {
+    "strong_window": 6,
+    "strong_beta": 0.0,
+    "weak_vol_window": 22,
+    "weak_spike_z": 1.2013637725809423,
+    "weak_sign": -1,
+    "weak_beta": 0.0,
+    "interaction_vol_percentile": 59.50146985590331,
+    "interaction_vol_lookback": 15,
+    "interaction_beta": 0.0,
+    "decaying_window": 6,
+    "decaying_beta0": 0.0,
+    "is_null": true
+  }
+}
