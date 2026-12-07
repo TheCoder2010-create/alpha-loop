@@ -128,6 +128,48 @@ def _mean_tstat_nw(v: np.ndarray, lag: int) -> tuple[float, float]:
     return m, float(m / math.sqrt(nw / n))
 
 
+def _rolling_mean_panel(a: np.ndarray, w: int) -> np.ndarray:
+    """Rolling mean over axis 0, min_periods=w (NaN for the first w-1 rows).
+
+    Vectorised equivalent of pandas ``DataFrame.rolling(w).mean()`` on finite input.
+    """
+    n = a.shape[0]
+    out = np.full(a.shape, np.nan)
+    if n < w or w < 1:
+        return out
+    cs = np.concatenate([np.zeros((1, a.shape[1]), dtype=np.float64),
+                         np.cumsum(a, axis=0, dtype=np.float64)], axis=0)
+    out[w - 1:] = (cs[w:] - cs[:-w]) / w
+    return out
+
+
+def _rowwise_corr(s: np.ndarray, r: np.ndarray, min_n: int = 5,
+                  min_std: float = 1e-12) -> np.ndarray:
+    """Row-wise Pearson correlation of two (T, A) panels, pairwise-NaN aware.
+
+    Returns an array of length T with NaN wherever fewer than ``min_n`` finite
+    pairs exist or either side has zero dispersion — identical rules to the
+    element-by-element ``np.corrcoef`` loop it replaces.
+    """
+    ok = np.isfinite(s) & np.isfinite(r)
+    cnt = ok.sum(axis=1)
+    s0 = np.where(ok, s, 0.0)
+    r0 = np.where(ok, r, 0.0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ms = s0.sum(axis=1) / cnt
+        mr = r0.sum(axis=1) / cnt
+        sd = np.where(ok, s - ms[:, None], 0.0)
+        rd = np.where(ok, r - mr[:, None], 0.0)
+        ss = (sd * sd).sum(axis=1)
+        rr = (rd * rd).sum(axis=1)
+        num = (sd * rd).sum(axis=1)
+        ic = num / np.sqrt(ss * rr)
+    ic[cnt < min_n] = np.nan
+    ic[(ss / np.maximum(cnt, 1) < min_std ** 2) |
+       (rr / np.maximum(cnt, 1) < min_std ** 2)] = np.nan
+    return ic
+
+
 def _cluster_ci(fp_per_seed: list[float], alpha: float = 0.05) -> tuple[float, float, float]:
     """Mean and cluster-robust (seed-level) t-CI for a list of per-seed FP rates."""
     arr = np.array([x for x in fp_per_seed if math.isfinite(x)])
@@ -347,9 +389,9 @@ def test_b_autocorr_null(n_sims: int = 2000) -> dict[str, Any]:
     close = md.close
     n_days, n_assets = close.shape
 
-    # Pre-compute forward return panels
+    # Pre-compute forward return panels (as numpy for the vectorised IC pass)
     horizons = [1, 5, 10, 20]
-    fwd = {h: (close.shift(-h) / close - 1) for h in horizons}
+    fwd = {h: (close.shift(-h) / close - 1).values for h in horizons}
 
     signal_windows = [5, 10, 20]
     rng = np.random.default_rng(1234)
@@ -359,28 +401,14 @@ def test_b_autocorr_null(n_sims: int = 2000) -> dict[str, Any]:
     t0 = time.perf_counter()
     for sim_i in range(n_sims):
         raw_noise = rng.standard_normal((n_days, n_assets))
+        sig_panels = {w: _rolling_mean_panel(raw_noise, w) for w in signal_windows}
         trial_row: dict[str, Any] = {}
         for w in signal_windows:
             # Rolling mean of iid noise → autocorrelated signal
-            # pandas rolling ignores NaN; first w-1 rows will be NaN
-            sig_df = (
-                pd.DataFrame(raw_noise, index=close.index, columns=close.columns)
-                .rolling(w).mean()
-            )
+            # (first w-1 rows are NaN, exactly like the pandas version)
+            sig = sig_panels[w]
             for h in horizons:
-                ic_vals: list[float] = []
-                fwd_h = fwd[h]
-                for t in range(n_days - h):
-                    s = sig_df.iloc[t].values
-                    r = fwd_h.iloc[t].values
-                    ok = np.isfinite(s) & np.isfinite(r)
-                    if ok.sum() < 5:
-                        continue
-                    sv, rv = s[ok], r[ok]
-                    if sv.std() < 1e-12 or rv.std() < 1e-12:
-                        continue
-                    ic_vals.append(float(np.corrcoef(sv, rv)[0, 1]))
-                ic_arr = np.array(ic_vals)
+                ic_arr = _rowwise_corr(sig, fwd[h])
                 _, t_ols = _mean_tstat_plain(ic_arr)
                 _, t_nw1 = _mean_tstat_nw(ic_arr, lag=h)
                 _, t_nw2 = _mean_tstat_nw(ic_arr, lag=2 * h)
@@ -389,6 +417,12 @@ def test_b_autocorr_null(n_sims: int = 2000) -> dict[str, Any]:
                 trial_row[key + "_t_nw1"] = t_nw1
                 trial_row[key + "_t_nw2"] = t_nw2
         rows.append(trial_row)
+        if (sim_i + 1) % 200 == 0 or sim_i + 1 == n_sims:
+            done = sim_i + 1
+            rate = (time.perf_counter() - t0) / done
+            print(f"  sim {done}/{n_sims}  {rate*1000:.1f} ms/sim  "
+                  f"elapsed {time.perf_counter()-t0:.1f}s  "
+                  f"eta {rate*(n_sims-done):.0f}s", flush=True)
     elapsed = time.perf_counter() - t0
     print(f"  {n_sims} sims in {elapsed:.1f}s")
 
