@@ -57,7 +57,7 @@ sys.path.insert(0, str(_REPO))
 
 from alphaloop.evaluate import EvaluatorConfig, evaluate           # noqa: E402
 from bench.market import (                                        # noqa: E402
-    MarketConfig, MarketData, _generate_core, _sample_planted_params,
+    MarketConfig, MarketData, _generate_core,
     generate, load_params, null_market,
 )
 from bench.oracles import SIGNAL_NAMES, oracle_source              # noqa: E402
