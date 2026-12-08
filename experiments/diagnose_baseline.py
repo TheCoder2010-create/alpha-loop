@@ -22,9 +22,11 @@ Tests
    Expect ≈ 5 %.
 
 3. Noise-factor relabelling: re-evaluate the naive-baseline noise factors
-   using true_edge (fresh data) and max rank-corr with planted oracles.
-   Re-report the false-positive rate among only the factors whose
-   true_edge is near zero AND max oracle corr < 0.3.
+   using true_edge_ci (fresh data, 95 % interval, minimum effect size) and
+   max rank-corr with planted oracles.  Each factor lands in one of three
+   buckets: recovered (real edge that matches an oracle), unplanted edge
+   (real edge with no oracle match), or null (no real edge).  Re-report the
+   false-positive rate among only the null bucket.
 
 4. Scale with parallelism: 200 noise factors × 10 seeds, worker pool,
    finish in reasonable wall-clock time, report FP with 95 % CI.
@@ -54,11 +56,14 @@ sys.path.insert(0, str(_REPO / "src"))
 sys.path.insert(0, str(_REPO))
 
 from alphaloop.evaluate import EvaluatorConfig, evaluate           # noqa: E402
-from bench.market import MarketConfig, _generate_core, _sample_planted_params, generate, null_market  # noqa: E402
+from bench.market import (                                        # noqa: E402
+    MarketConfig, MarketData, _generate_core, _sample_planted_params,
+    generate, load_params, null_market,
+)
 from bench.oracles import SIGNAL_NAMES, oracle_source              # noqa: E402
 from bench.truth import (                                          # noqa: E402
-    _PanelView, _exec_factor, _normalise_signals,
-    compute_ic_series, true_edge,
+    MIN_EFFECT, _PanelView, _exec_factor, _normalise_signals,
+    compute_ic_series, true_edge_ci,
 )
 
 RESULTS_DIR = _REPO / "experiments" / "results"
@@ -115,7 +120,7 @@ def test1_alignment() -> dict[str, Any]:
     """Check that qfactor's IC computation is correctly aligned."""
     print("\n── Test 1: Alignment ─────────────────────────────────────────")
     seed = 42
-    md = null_market(seed, _FAST_MKT)
+    md = _generate_core(seed, _FAST_MKT, _null_params(seed, _FAST_MKT))
     close = md.close           # (n_days, n_assets)
     n, a = close.shape
     dates = close.index
@@ -193,9 +198,7 @@ def test2_null_calibration(n_trials: int = 1000) -> dict[str, Any]:
     print(f"\n── Test 2: Null Calibration ({n_trials} trials) ───────────────────")
 
     seed = 99
-    null_market(seed, _FAST_MKT)  # ensure manifest exists
-    null_params = _sample_planted_params(seed, _FAST_MKT, null=True)
-    md = _generate_core(seed, _FAST_MKT, null_params)
+    md = _generate_core(seed, _FAST_MKT, _null_params(seed, _FAST_MKT))
     pv = _PanelView(md)
 
     horizons = [1, 5, 10, 20]
@@ -303,10 +306,21 @@ def test2_null_calibration(n_trials: int = 1000) -> dict[str, Any]:
 # TEST 3 — NOISE-FACTOR RELABELLING
 # ═══════════════════════════════════════════════════════════════════════════
 
-def _max_oracle_corr(source: str, seed: int, cfg: MarketConfig) -> float:
-    """Max Spearman rank-corr of a factor source with any planted oracle."""
-    from bench.market import generate as _gen
-    md = _gen(seed, cfg)
+def _max_oracle_corr(
+    source: str,
+    seed: int,
+    cfg: MarketConfig,
+    md: MarketData | None = None,
+) -> float:
+    """Max Spearman rank-corr of a factor source with any planted oracle.
+
+    ``md`` is passed in when the caller already holds the market: rebuilding it
+    here would both cost a full generation per factor and rewrite
+    ``bench_truth/<seed>.json`` (``generate`` writes the manifest as a side
+    effect).
+    """
+    if md is None:
+        md = _generate_core(seed, cfg, _seed_params(seed, cfg))
     pv = _PanelView(md)
     sel = int(len(md.dates) * 0.8)
     sel_md_close = md.close.iloc[:sel]
@@ -336,12 +350,65 @@ def _max_oracle_corr(source: str, seed: int, cfg: MarketConfig) -> float:
     return max_rho
 
 
+def _seed_params(seed: int, cfg: MarketConfig):
+    """Planted params for ``seed`` without clobbering a committed manifest.
+
+    ``generate`` rewrites ``bench_truth/<seed>.json`` with whatever config it
+    was called with, so calling it from a diagnostic silently replaces the
+    benchmark fixture (e.g. its 30-asset/400-day config) with the diagnostic's
+    smaller one.  The planted params themselves do not depend on ``n_assets``
+    or ``n_days``, so an existing manifest can be reused for any market size.
+    """
+    try:
+        return load_params(seed)
+    except FileNotFoundError:
+        generate(seed, cfg)
+        return load_params(seed)
+
+
+def _null_params(seed: int, cfg: MarketConfig):
+    """Null-market params for ``seed`` without clobbering a committed manifest.
+
+    Same rationale as :func:`_seed_params`: ``null_market`` rewrites
+    ``bench_truth/<seed>_null.json`` as a side effect, so a diagnostic run
+    would otherwise replace the benchmark fixture's config block.  The planted
+    params do not depend on ``n_assets``/``n_days``, so an existing manifest
+    can be reused for any market size.
+    """
+    try:
+        return load_params(seed, null=True)
+    except FileNotFoundError:
+        null_market(seed, cfg)
+        return load_params(seed, null=True)
+
+
 def test3_relabelling(
     n_seeds: int = 5,
     n_noise: int = 50,
+    method: str = "nonoverlap",
+    min_effect: float = MIN_EFFECT,
+    oracle_corr_cut: float = 0.3,
 ) -> dict[str, Any]:
-    """Re-evaluate noise factors using true_edge + oracle correlation."""
+    """Re-evaluate noise factors using an interval-based true_edge.
+
+    A factor counts as having a real edge only if the 95 % interval on the
+    fresh 5x-longer market excludes zero *and* the point estimate clears
+    ``min_effect``.  The interval comes from ``method`` (see
+    ``alphaloop.inference``); ``nonoverlap`` is the only test of the five that
+    held its nominal size at every ``(w, h)`` on both selection lengths.
+
+    Each factor is then placed in one of three buckets:
+
+        recovered        real edge and rank-correlation >= 0.3 with a planted
+                         oracle -- the edge is a rediscovery of a planted signal
+        unplanted edge   real edge and no oracle correlation -- a genuine edge
+                         that is not in the planted set (the interesting, and
+                         potentially alarming, case)
+        null             no real edge
+    """
     print(f"\n── Test 3: Noise Relabelling ({n_seeds} seeds × {n_noise} noise) ──────────")
+    print(f"   true_edge method={method!r}  min_effect={min_effect}  "
+          f"oracle-corr cut={oracle_corr_cut}")
 
     # Import here to avoid circular
     import importlib.util
@@ -358,8 +425,8 @@ def test3_relabelling(
 
     for seed in range(1, n_seeds + 1):
         print(f"  seed {seed}/{n_seeds} ...", end="", flush=True)
-        generate(seed, cfg)  # ensure manifest
-        md = generate(seed, cfg)
+        params = _seed_params(seed, cfg)
+        md = _generate_core(seed, cfg, params)
         close_df = md.close
 
         for i in range(n_noise):
@@ -382,17 +449,24 @@ def test3_relabelling(
 
             t_sel = result.selection.ic_tstat
 
-            # true_edge on fresh data
-            te = true_edge(src, seed, cfg=cfg)
+            # true_edge on fresh data, with a 95 % interval
+            try:
+                est = true_edge_ci(src, seed, cfg=cfg, method=method,
+                                   min_effect=min_effect)
+            except Exception:
+                continue
 
             # max oracle correlation
-            max_rho = _max_oracle_corr(src, seed, cfg)
+            max_rho = _max_oracle_corr(src, seed, cfg, md=md)
 
             all_noise.append({
                 "seed": seed,
                 "factor_i": i,
                 "sel_t": t_sel,
-                "true_edge": te,
+                "true_edge": est.point,
+                "ci_lo": est.lo,
+                "ci_hi": est.hi,
+                "real": est.real,
                 "max_oracle_corr": max_rho,
                 "naive_reject": abs(t_sel) > 2.0,
             })
@@ -402,53 +476,65 @@ def test3_relabelling(
         return {"verdict": "No data collected.", "n_total": 0}
 
     total = len(all_noise)
-    # "Truly null": no true edge AND no oracle correlation
-    pure_null = [
-        r for r in all_noise
-        if math.isfinite(r["true_edge"])
-        and abs(r["true_edge"]) < 0.005
-        and math.isfinite(r["max_oracle_corr"])
-        and r["max_oracle_corr"] < 0.3
-    ]
-    # Ambiguous: has true edge OR high oracle corr
-    ambiguous = [r for r in all_noise if r not in pure_null]
+    recovered, unplanted, null = [], [], []
+    for r in all_noise:
+        corr_ok = (math.isfinite(r["max_oracle_corr"])
+                   and r["max_oracle_corr"] >= oracle_corr_cut)
+        if not r["real"]:
+            null.append(r)
+        elif corr_ok:
+            recovered.append(r)
+        else:
+            unplanted.append(r)
 
-    fp_all  = sum(r["naive_reject"] for r in all_noise)  / total if total else float("nan")
-    fp_null = sum(r["naive_reject"] for r in pure_null) / len(pure_null) if pure_null else float("nan")
+    fp_all = sum(r["naive_reject"] for r in all_noise) / total
+    fp_null = (sum(r["naive_reject"] for r in null) / len(null)
+               if null else float("nan"))
 
     print(f"\n  Total noise factors evaluated : {total}")
-    print(f"  Pure-null (te≈0, corr<0.3)    : {len(pure_null)} ({len(pure_null)/total:.0%})")
-    print(f"  Ambiguous (te>0 or corr≥0.3)  : {len(ambiguous)}")
+    print(f"  recovered (real + oracle corr): {len(recovered)} ({len(recovered)/total:.0%})")
+    print(f"  unplanted edge (real, no corr) : {len(unplanted)} ({len(unplanted)/total:.0%})")
+    print(f"  null (no real edge)            : {len(null)} ({len(null)/total:.0%})")
     print(f"\n  Naive |t|>2 FP rate:")
     print(f"    all noise             : {fp_all:.1%}")
-    print(f"    pure-null only        : {fp_null:.1%}")
+    print(f"    null bucket only      : {fp_null:.1%}")
 
-    # Distribution of true_edge
-    te_vals = np.array([r["true_edge"] for r in all_noise if math.isfinite(r["true_edge"])])
+    te_vals = np.array([r["true_edge"] for r in all_noise
+                        if math.isfinite(r["true_edge"])])
+    ci_excl = sum(1 for r in all_noise if r["real"])
     print(f"\n  true_edge distribution (all noise):")
     print(f"    mean={te_vals.mean():.4f}  std={te_vals.std():.4f}  "
           f"min={te_vals.min():.4f}  max={te_vals.max():.4f}")
+    print(f"    intervals excluding 0 AND |edge| >= {min_effect}: {ci_excl}/{total}")
 
     if math.isnan(fp_null):
-        verdict = "INCONCLUSIVE — no pure-null factors found."
+        verdict = "INCONCLUSIVE — no null factors found."
     elif fp_null > 0.12:
         verdict = (
-            f"WARN — pure-null FP = {fp_null:.1%} (> 12 %). "
-            "Noise FP in baseline is inflated; some 'noise' factors may be correlated with oracles."
+            f"WARN — null-bucket FP = {fp_null:.1%} (> 12 %). "
+            "Noise FP in the baseline is inflated."
         )
     else:
         verdict = (
-            f"PASS — pure-null FP = {fp_null:.1%}. "
-            f"Ambiguous factors ({len(ambiguous)}) account for inflated raw FP ({fp_all:.1%})."
+            f"PASS — null-bucket FP = {fp_null:.1%}. "
+            f"Recovered {len(recovered)}, unplanted edge {len(unplanted)}, "
+            f"null {len(null)} of {total}."
         )
     print(f"\n  Verdict: {verdict}")
 
     return {
         "n_total": total,
-        "n_pure_null": len(pure_null),
-        "n_ambiguous": len(ambiguous),
+        "method": method,
+        "min_effect": min_effect,
+        "oracle_corr_cut": oracle_corr_cut,
+        "n_recovered": len(recovered),
+        "n_unplanted": len(unplanted),
+        "n_null": len(null),
+        "n_pure_null": len(null),
+        "n_ambiguous": len(recovered) + len(unplanted),
         "fp_all_noise": fp_all,
         "fp_pure_null": fp_null,
+        "n_ci_excludes_zero": ci_excl,
         "true_edge_mean": float(te_vals.mean()),
         "true_edge_std": float(te_vals.std()),
         "verdict": verdict,
@@ -476,15 +562,22 @@ def _worker_seed(args: tuple[int, int]) -> dict[str, Any]:
     _nb = importlib.util.module_from_spec(_nb_spec)
     _nb_spec.loader.exec_module(_nb)
 
-    from bench.market import MarketConfig, generate
+    from bench.market import (
+        MarketConfig, _generate_core, generate, load_params,
+    )
     from alphaloop.evaluate import EvaluatorConfig, evaluate as _eval
     from bench.truth import _PanelView, _exec_factor, _normalise_signals
 
     cfg = MarketConfig(n_assets=20, n_days=250)
     eval_cfg = EvaluatorConfig(folds=3, horizon_days=5, embargo_days=2)
 
-    generate(seed, cfg)
-    md = generate(seed, cfg)
+    # Reuse an existing manifest instead of rewriting the committed fixture.
+    try:
+        params = load_params(seed)
+    except FileNotFoundError:
+        generate(seed, cfg)
+        params = load_params(seed)
+    md = _generate_core(seed, cfg, params)
     close_df = md.close
     pv = _PanelView(md)
 
@@ -631,92 +724,112 @@ def write_report(
         "",
         "---",
         "",
-        "## Test 1 — Alignment",
-        "",
-        "Signal on date `d` predicts return `price[d+1]/price[d] - 1`.",
-        "",
-        "| Signal type | IC (selection) | Expected |",
-        "|-------------|---------------|----------|",
-        f"| (a) Next-day return (future leak) | {_fmt(t1['ic_future_leak'])} | ≈ +1 |",
-        f"| (b) Today's return on null market | {_fmt(t1['ic_todays_return_null'])} | ≈ 0 |",
-        f"| (c) iid Gaussian noise            | {_fmt(t1['ic_gaussian_noise'])} | ≈ 0 |",
-        "",
-        "### Alignment rows (first 5)",
-        "",
-        "| Signal date | Return start | Return end |",
-        "|-------------|-------------|------------|",
     ]
-    for row in t1.get("alignment_rows", []):
-        lines.append(f"| {row['signal_date']} | {row['return_start']} | {row['return_end']} |")
 
-    lines += [
-        "",
-        f"**Verdict:** {t1['verdict']}",
-        "",
-        "---",
-        "",
-        "## Test 2 — Null Calibration",
-        "",
-        f"{t2['n_trials']} iid random signals on the NULL market.",
-        "",
-        "| Horizon | OLS |t|>2 | NW |t|>2 | KS p (OLS) | KS p (NW) |",
-        "|---------|-----------|----------|-----------|-----------| ",
-    ]
-    for row in t2.get("summary", []):
-        lines.append(
-            f"| h={row['horizon']} "
-            f"| {_fmt(row['reject_rate_ols'], pct=True)} "
-            f"| {_fmt(row['reject_rate_nw'], pct=True)} "
-            f"| {_fmt(row['ks_pvalue_ols'], decimals=3)} "
-            f"| {_fmt(row['ks_pvalue_nw'], decimals=3)} |"
-        )
-    lines += [
-        "",
-        f"**Verdict:** {t2['verdict']}",
-        "",
-        "---",
-        "",
-        "## Test 3 — Noise-Factor Relabelling",
-        "",
-        f"| Metric | Value |",
-        f"|--------|-------|",
-        f"| Total noise factors | {t3.get('n_total', 'N/A')} |",
-        f"| Pure-null (true_edge ≈ 0 AND oracle corr < 0.3) | {t3.get('n_pure_null', 'N/A')} |",
-        f"| Ambiguous (true_edge > 0 or oracle corr ≥ 0.3) | {t3.get('n_ambiguous', 'N/A')} |",
-        f"| Naive |t|>2 FP (all noise) | {_fmt(t3.get('fp_all_noise', float('nan')), pct=True)} |",
-        f"| Naive |t|>2 FP (pure-null only) | {_fmt(t3.get('fp_pure_null', float('nan')), pct=True)} |",
-        f"| true_edge mean (all noise) | {_fmt(t3.get('true_edge_mean', float('nan')))} |",
-        f"| true_edge std (all noise) | {_fmt(t3.get('true_edge_std', float('nan')))} |",
-        "",
-        f"**Verdict:** {t3.get('verdict', 'N/A')}",
-        "",
-        "---",
-        "",
-        "## Test 4 — Scale with Parallelism",
-        "",
-        f"| Metric | Value |",
-        f"|--------|-------|",
-        f"| Seeds completed | {t4.get('n_seeds_done', 'N/A')} |",
-        f"| Total factors | {t4.get('total_factors', 'N/A')} |",
-        f"| Total rejected | {t4.get('total_rejected', 'N/A')} |",
-        f"| FP mean | {_fmt(t4.get('fp_mean', float('nan')), pct=True)} |",
-        f"| FP 95% CI | [{_fmt(t4.get('fp_ci_95_lo', float('nan')), pct=True)}, {_fmt(t4.get('fp_ci_95_hi', float('nan')), pct=True)}] |",
-        f"| Wall-clock time | {_fmt(t4.get('elapsed_s', float('nan')), decimals=1)}s |",
-        "",
-        f"**Verdict:** {t4.get('verdict', 'N/A')}",
-        "",
-        "---",
-        "",
-        "## Summary",
-        "",
-        "| Test | Verdict |",
-        "|------|---------|",
-        f"| 1 Alignment | {t1['verdict'][:80]} |",
-        f"| 2 Null calibration | {t2['verdict'][:80]} |",
-        f"| 3 Noise relabelling | {t3.get('verdict', 'N/A')[:80]} |",
-        f"| 4 Scale | {t4.get('verdict', 'N/A')[:80]} |",
-        "",
-    ]
+    if t1:
+        lines += [
+            "## Test 1 — Alignment",
+            "",
+            "Signal on date `d` predicts return `price[d+1]/price[d] - 1`.",
+            "",
+            "| Signal type | IC (selection) | Expected |",
+            "|-------------|---------------|----------|",
+            f"| (a) Next-day return (future leak) | {_fmt(t1.get('ic_future_leak'))} | ≈ +1 |",
+            f"| (b) Today's return on null market | {_fmt(t1.get('ic_todays_return_null'))} | ≈ 0 |",
+            f"| (c) iid Gaussian noise            | {_fmt(t1.get('ic_gaussian_noise'))} | ≈ 0 |",
+            "",
+            "### Alignment rows (first 5)",
+            "",
+            "| Signal date | Return start | Return end |",
+            "|-------------|-------------|------------|",
+        ]
+        for row in t1.get("alignment_rows", []):
+            lines.append(
+                f"| {row['signal_date']} | {row['return_start']} | {row['return_end']} |")
+        lines += ["", f"**Verdict:** {t1.get('verdict', 'N/A')}", "", "---", ""]
+
+    if t2:
+        lines += [
+            "## Test 2 — Null Calibration",
+            "",
+            f"{t2.get('n_trials', 'N/A')} iid random signals on the NULL market.",
+            "",
+            "| Horizon | OLS \\|t\\|>2 | NW \\|t\\|>2 | KS p (OLS) | KS p (NW) |",
+            "|---------|-----------|----------|-----------|-----------|",
+        ]
+        for row in t2.get("summary", []):
+            lines.append(
+                f"| h={row['horizon']} "
+                f"| {_fmt(row['reject_rate_ols'], pct=True)} "
+                f"| {_fmt(row['reject_rate_nw'], pct=True)} "
+                f"| {_fmt(row['ks_pvalue_ols'], decimals=3)} "
+                f"| {_fmt(row['ks_pvalue_nw'], decimals=3)} |"
+            )
+        lines += ["", f"**Verdict:** {t2.get('verdict', 'N/A')}", "", "---", ""]
+
+    if t3:
+        method = t3.get("method", "N/A")
+        min_effect = t3.get("min_effect", float("nan"))
+        cut = t3.get("oracle_corr_cut", 0.3)
+        lines += [
+            "## Test 3 — Noise-Factor Relabelling",
+            "",
+            "`true_edge` is the mean IC on a fresh 5× longer market, now with a "
+            "95 % interval and a minimum-effect gate. A factor has a *real* edge "
+            "only if the interval excludes zero **and** the point estimate clears "
+            f"the minimum effect size ({_fmt(min_effect)}).",
+            "",
+            "| Metric | Value |",
+            "|--------|-------|",
+            f"| Total noise factors | {t3.get('n_total', 'N/A')} |",
+            f"| true_edge method | `{method}` |",
+            f"| Minimum effect size | {_fmt(min_effect)} |",
+            f"| Oracle-corr cut | {_fmt(cut, decimals=2)} |",
+            f"| Recovered (real, oracle corr ≥ {_fmt(cut, decimals=2)}) | "
+            f"{t3.get('n_recovered', 'N/A')} |",
+            f"| Unplanted edge (real, no oracle corr) | {t3.get('n_unplanted', 'N/A')} |",
+            f"| Null (no real edge) | {t3.get('n_null', 'N/A')} |",
+            f"| Naive \\|t\\|>2 FP (all noise) | "
+            f"{_fmt(t3.get('fp_all_noise', float('nan')), pct=True)} |",
+            f"| Naive \\|t\\|>2 FP (null bucket) | "
+            f"{_fmt(t3.get('fp_pure_null', float('nan')), pct=True)} |",
+            f"| true_edge mean (all noise) | "
+            f"{_fmt(t3.get('true_edge_mean', float('nan')))} |",
+            f"| true_edge std (all noise) | "
+            f"{_fmt(t3.get('true_edge_std', float('nan')))} |",
+            "",
+            f"**Verdict:** {t3.get('verdict', 'N/A')}",
+            "",
+            "---",
+            "",
+        ]
+
+    if t4:
+        lines += [
+            "## Test 4 — Scale with Parallelism",
+            "",
+            "| Metric | Value |",
+            "|--------|-------|",
+            f"| Seeds completed | {t4.get('n_seeds_done', 'N/A')} |",
+            f"| Total factors | {t4.get('total_factors', 'N/A')} |",
+            f"| Total rejected | {t4.get('total_rejected', 'N/A')} |",
+            f"| FP mean | {_fmt(t4.get('fp_mean', float('nan')), pct=True)} |",
+            f"| FP 95% CI | [{_fmt(t4.get('fp_ci_95_lo', float('nan')), pct=True)}, "
+            f"{_fmt(t4.get('fp_ci_95_hi', float('nan')), pct=True)}] |",
+            f"| Wall-clock time | {_fmt(t4.get('elapsed_s', float('nan')), decimals=1)}s |",
+            "",
+            f"**Verdict:** {t4.get('verdict', 'N/A')}",
+            "",
+            "---",
+            "",
+        ]
+
+    lines += ["## Summary", "", "| Test | Verdict |", "|------|---------|"]
+    for label, table in (("1 Alignment", t1), ("2 Null calibration", t2),
+                         ("3 Noise relabelling", t3), ("4 Scale", t4)):
+        verdict = str(table.get("verdict", "not run")) if table else "not run"
+        lines.append(f"| {label} | {verdict[:100]} |")
+    lines.append("")
 
     out = RESULTS_DIR / "diagnosis.md"
     out.write_text("\n".join(lines))
@@ -726,6 +839,24 @@ def write_report(
 # ═══════════════════════════════════════════════════════════════════════════
 # ENTRY POINT
 # ═══════════════════════════════════════════════════════════════════════════
+
+def _truth_method(override: str | None = None) -> str:
+    """Inference method for Test 3's true_edge interval.
+
+    Uses the winner recorded by ``experiments/test_b_methods.py`` so that the
+    two experiments cannot drift apart, falling back to ``nonoverlap``.
+    """
+    if override:
+        return override
+    path = RESULTS_DIR / "test_b_methods.json"
+    try:
+        decision = json.loads(path.read_text())["decision"]
+        if decision.get("winner"):
+            return str(decision["winner"])
+    except Exception:                                   # noqa: BLE001
+        pass
+    return "nonoverlap"
+
 
 def main() -> None:
     import argparse
@@ -742,16 +873,29 @@ def main() -> None:
                         help="Noise factors per seed for scale test (default 200)")
     parser.add_argument("--workers", type=int, default=None,
                         help="Worker processes for Test 4 (default: cpu_count-1)")
+    parser.add_argument("--tests", default="1,2,3,4",
+                        help="Comma-separated tests to run, e.g. '3' (default: all)")
+    parser.add_argument("--truth-method", default=None,
+                        help="Inference method for Test 3's true_edge CI "
+                             "(default: the winner recorded in "
+                             "experiments/results/test_b_methods.json, else nonoverlap)")
     args = parser.parse_args()
+
+    sel = {s.strip() for s in args.tests.split(",") if s.strip()}
 
     print("=" * 60)
     print("Baseline Diagnosis")
     print("=" * 60)
 
-    t1 = test1_alignment()
-    t2 = test2_null_calibration(n_trials=args.t2_trials)
-    t3 = test3_relabelling(n_seeds=args.t3_seeds, n_noise=args.t3_noise)
-    t4 = test4_scale(n_seeds=args.t4_seeds, n_noise=args.t4_noise, max_workers=args.workers)
+    t1 = test1_alignment() if "1" in sel else {}
+    t2 = (test2_null_calibration(n_trials=args.t2_trials)
+          if "2" in sel else {})
+    t3 = (test3_relabelling(n_seeds=args.t3_seeds, n_noise=args.t3_noise,
+                            method=_truth_method(args.truth_method))
+          if "3" in sel else {})
+    t4 = (test4_scale(n_seeds=args.t4_seeds, n_noise=args.t4_noise,
+                      max_workers=args.workers)
+          if "4" in sel else {})
 
     out = write_report(t1, t2, t3, t4)
     print(f"\nReport written to {out}")

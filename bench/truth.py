@@ -7,6 +7,14 @@ true_edge(factor_source, seed, cfg=None) -> float
     Returns mean cross-sectional IC (Pearson) of factor signal vs 1-day fwd return.
     A factor with no real edge returns IC ≈ 0.
 
+true_edge_ci(factor_source, seed, cfg=None, horizon=1, method=..., alpha=0.05)
+    -> EdgeEstimate
+    Same fresh large draw, but returns the mean IC together with a 95 %
+    interval and a ``real`` flag that requires *both* that the interval
+    excludes zero and that the point estimate clears a minimum effect size.
+    The interval comes from a test that is size-correct under the overlapping
+    forward returns (see ``alphaloop.inference``).
+
 recovers(factor_source, seed, cfg=None, min_corr=0.5) -> bool
     True if the factor's cross-sectional rank-correlation with the oracle
     signal exceeds `min_corr` on the selection (first 80%) of the base market.
@@ -22,7 +30,9 @@ compute_ic_series(signals_df, close_df, horizon=1) -> pd.Series
 """
 from __future__ import annotations
 
+import math
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +42,7 @@ from scipy import stats
 
 # Allow bench/ imports when running as a script.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from bench.market import (
     MarketConfig,
@@ -42,6 +53,20 @@ from bench.market import (
     load_params,
 )
 from bench.oracles import oracle_source
+
+from alphaloop.inference import (
+    METHODS,
+    Cell,
+    mean_ci_blockboot,
+    mean_ci_circshift,
+    mean_ci_fixedb,
+    mean_ci_nonoverlap,
+    rowwise_corr,
+)
+
+#: Minimum |mean IC| for a factor to count as having a real edge.  Matches the
+#: tolerance Test 3 used before the interval-based definition.
+MIN_EFFECT = 0.005
 
 
 # ---------------------------------------------------------------------------
@@ -212,26 +237,14 @@ def _normalise_signals(raw: Any, md: MarketData) -> pd.DataFrame:
 # Public API
 # ---------------------------------------------------------------------------
 
-def true_edge(
-    factor_source: str,
-    seed: int,
-    cfg: MarketConfig | None = None,
-    horizon: int = 1,
-) -> float:
-    """Evaluate a factor on a fresh large market draw (5× longer, new noise).
+def _fresh_long_market(seed: int, cfg: MarketConfig) -> tuple[MarketData, MarketConfig]:
+    """The 5×-longer market used for ground truth, with a fresh noise seed.
 
-    Returns mean IC across all dates. Positive IC indicates a real edge.
-    IC ≈ 0 means no edge.
-
-    The same planted structure (params) is used but with a fresh noise seed
-    so the factor cannot memorise the specific price path.
+    Same planted parameters as the base market, so the edge is the same object,
+    but a different noise draw, so a factor cannot be scored on the price path
+    it was selected on.
     """
-    if cfg is None:
-        cfg = MarketConfig()
-
     params = load_params(seed)
-
-    # Build 5× longer market with new noise.
     long_cfg = MarketConfig(
         n_assets=cfg.n_assets,
         n_days=cfg.n_days * 5,
@@ -248,8 +261,21 @@ def true_edge(
     )
     # New noise seed = seed XOR a large prime, different from original.
     noise_seed = (seed ^ 0x5F3759DF) & 0xFFFF_FFFF
+    return _generate_core(seed, long_cfg, params, noise_seed=noise_seed), long_cfg
 
-    md = _generate_core(seed, long_cfg, params, noise_seed=noise_seed)
+
+def _fresh_ic_series(
+    factor_source: str,
+    seed: int,
+    cfg: MarketConfig,
+    horizon: int,
+) -> tuple[pd.Series, pd.DataFrame, pd.DataFrame]:
+    """IC series of a factor on the fresh long market, with the panels behind it.
+
+    Returns ``(ic_series, signals, forward_returns)`` where the two frames are
+    aligned date-for-date with ``ic_series`` and have the assets as columns.
+    """
+    md, _ = _fresh_long_market(seed, cfg)
     data = _pack_ohlcv(md)
 
     try:
@@ -258,12 +284,181 @@ def true_edge(
         raise RuntimeError(f"Factor failed on true-edge market: {exc}") from exc
 
     signals = _normalise_signals(raw, md)
-
     ic_series = compute_ic_series(signals, md.close, horizon=horizon)
+    fwd = md.close.shift(-horizon) / md.close - 1.0
+    return ic_series, signals, fwd
+
+
+def edge_ic_series(
+    factor_source: str,
+    seed: int,
+    cfg: MarketConfig | None = None,
+    horizon: int = 1,
+) -> pd.Series:
+    """IC series of ``factor_source`` on the fresh 5×-longer market."""
+    if cfg is None:
+        cfg = MarketConfig()
+    ic_series, _, _ = _fresh_ic_series(factor_source, seed, cfg, horizon)
+    return ic_series
+
+
+def true_edge(
+    factor_source: str,
+    seed: int,
+    cfg: MarketConfig | None = None,
+    horizon: int = 1,
+) -> float:
+    """Evaluate a factor on a fresh large market draw (5× longer, new noise).
+
+    Returns mean IC across all dates. Positive IC indicates a real edge.
+    IC ≈ 0 means no edge.
+
+    The same planted structure (params) is used but with a fresh noise seed
+    so the factor cannot memorise the specific price path.
+
+    This is the point estimate only.  Use :func:`true_edge_ci` to also get an
+    interval and a significance flag; a mean IC of 0.008 on 500 overlapping
+    dates is not the same evidence as 0.008 on 500 independent ones.
+    """
+    if cfg is None:
+        cfg = MarketConfig()
+    ic_series = edge_ic_series(factor_source, seed, cfg=cfg, horizon=horizon)
     finite = ic_series.dropna()
     if len(finite) < 10:
         return float("nan")
     return float(finite.mean())
+
+
+@dataclass(frozen=True)
+class EdgeEstimate:
+    """Mean IC on the ground-truth market plus an interval and a flag."""
+
+    point: float
+    lo: float
+    hi: float
+    n: int
+    horizon: int
+    method: str
+    alpha: float
+    min_effect: float
+
+    @property
+    def excludes_zero(self) -> bool:
+        """True if the interval lies entirely on one side of zero."""
+        return (math.isfinite(self.lo) and math.isfinite(self.hi)
+                and (self.lo > 0.0 or self.hi < 0.0))
+
+    @property
+    def exceeds_min_effect(self) -> bool:
+        """True if the point estimate clears the minimum effect size."""
+        return math.isfinite(self.point) and abs(self.point) >= self.min_effect
+
+    @property
+    def real(self) -> bool:
+        """``True`` only for a statistically and economically meaningful edge."""
+        return self.excludes_zero and self.exceeds_min_effect
+
+    @property
+    def significant(self) -> bool:
+        """Alias for :attr:`excludes_zero`, kept for readable call sites."""
+        return self.excludes_zero
+
+    @property
+    def direction(self) -> str:
+        """``"positive"``, ``"negative"`` or ``"none"``."""
+        if not self.excludes_zero:
+            return "none"
+        return "positive" if self.point > 0 else "negative"
+
+    def as_dict(self) -> dict[str, Any]:
+        """Flat representation for JSON results."""
+        return {
+            "true_edge": self.point,
+            "ci_lo": self.lo,
+            "ci_hi": self.hi,
+            "n_dates": self.n,
+            "horizon": self.horizon,
+            "method": self.method,
+            "alpha": self.alpha,
+            "min_effect": self.min_effect,
+            "excludes_zero": self.excludes_zero,
+            "exceeds_min_effect": self.exceeds_min_effect,
+            "significant": self.significant,
+            "real": self.real,
+            "direction": self.direction,
+        }
+
+
+def true_edge_ci(
+    factor_source: str,
+    seed: int,
+    cfg: MarketConfig | None = None,
+    horizon: int = 1,
+    method: str = "nonoverlap",
+    alpha: float = 0.05,
+    min_effect: float = MIN_EFFECT,
+) -> EdgeEstimate:
+    """Mean IC on the fresh long market with a 95 % interval and a sign flag.
+
+    The IC series is autocorrelated because the forward returns overlap by
+    ``horizon`` dates, so a plain t-test on it is badly over-confident.
+    ``method`` selects a test from :mod:`alphaloop.inference` that keeps its
+    nominal size on exactly this kind of series; ``nonoverlap`` is the default
+    because it is the only one of the five that stays within 3.5-6.5 % at
+    every ``(w, h)`` on both the 245-date and the 122-date selection lengths
+    (see ``experiments/results/test_b_methods.md``).
+
+    A factor is ``real`` only when the interval excludes zero *and* the point
+    estimate is at least ``min_effect`` in magnitude: a large sample can make
+    an economically irrelevant edge statistically unambiguous.
+    """
+    if cfg is None:
+        cfg = MarketConfig()
+    ic_series, signals, fwd = _fresh_ic_series(factor_source, seed, cfg, horizon)
+    ic = ic_series.to_numpy(dtype=float)
+    finite = ic[np.isfinite(ic)]
+    if len(finite) < 10:
+        return EdgeEstimate(float("nan"), float("nan"), float("nan"), len(finite),
+                            horizon, method, alpha, min_effect)
+
+    if method == "nonoverlap":
+        point, lo, hi = mean_ci_nonoverlap(ic, max(1, horizon), alpha=alpha)
+    elif method in ("fixedb_h", "fixedb_2h"):
+        bandwidth = horizon if method == "fixedb_h" else 2 * horizon
+        point, lo, hi = mean_ci_fixedb(ic, bandwidth, alpha=alpha)
+    elif method == "blockboot":
+        point, lo, hi = mean_ci_blockboot(ic, max(1, 2 * horizon), alpha=alpha)
+    elif method == "circshift":
+        point, lo, hi = mean_ci_circshift(
+            _panel_cell(signals, fwd, max(1, horizon)), np.random.default_rng(0),
+            alpha=alpha)
+    else:
+        raise ValueError(f"unknown method {method!r}; expected one of {METHODS}")
+
+    return EdgeEstimate(
+        point=float(point), lo=float(lo), hi=float(hi), n=int(len(finite)),
+        horizon=horizon, method=method, alpha=alpha, min_effect=min_effect,
+    )
+
+
+def _panel_cell(signals: pd.DataFrame, fwd: pd.DataFrame, horizon: int) -> Cell:
+    """Build an inference ``Cell`` from the factor's panels.
+
+    Only the shift test needs the panels rather than just the IC series.  Rows
+    that are not fully finite are dropped, because the shift test requires
+    row-uniform NaN structure.
+
+    ``w = 1`` because a generic factor carries no rolling *signal* window of
+    its own: the only autocorrelation in its IC series comes from the overlap
+    of the ``horizon``-day forward returns.  ``make_cell`` is deliberately not
+    used here, because it re-slices the panels to force exactly ``n_obs``
+    observations and would discard a row and change the series.
+    """
+    sig = signals.to_numpy(dtype=float)
+    fw = fwd.to_numpy(dtype=float)
+    keep = np.isfinite(sig).all(axis=1) & np.isfinite(fw).all(axis=1)
+    s, f = sig[keep], fw[keep]
+    return Cell(w=1, h=int(horizon), ic=rowwise_corr(s, f), signal=s, fwd=f)
 
 
 def recovers(

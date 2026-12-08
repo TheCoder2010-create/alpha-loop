@@ -5,73 +5,25 @@ No thresholds or evaluator logic were modified.
 
 ---
 
-## Test 1 — Alignment
-
-Signal on date `d` predicts return `price[d+1]/price[d] - 1`.
-
-| Signal type | IC (selection) | Expected |
-|-------------|---------------|----------|
-| (a) Next-day return (future leak) | 1.0000 | ≈ +1 |
-| (b) Today's return on null market | -0.0214 | ≈ 0 |
-| (c) iid Gaussian noise            | 0.0199 | ≈ 0 |
-
-### Alignment rows (first 5)
-
-| Signal date | Return start | Return end |
-|-------------|-------------|------------|
-| 2015-01-02 | 2015-01-02 | 2015-01-05 |
-| 2015-01-05 | 2015-01-05 | 2015-01-06 |
-| 2015-01-06 | 2015-01-06 | 2015-01-07 |
-| 2015-01-07 | 2015-01-07 | 2015-01-08 |
-| 2015-01-08 | 2015-01-08 | 2015-01-09 |
-
-**Verdict:** PASS — alignment looks correct.
-
----
-
-## Test 2 — Null Calibration
-
-1000 iid random signals on the NULL market.
-
-| Horizon | OLS |t|>2 | NW |t|>2 | KS p (OLS) | KS p (NW) |
-|---------|-----------|----------|-----------|-----------| 
-| h=1 | 4.2% | 4.4% | 0.700 | 0.742 |
-| h=5 | 4.2% | 4.5% | 0.082 | 0.095 |
-| h=10 | 3.6% | 4.9% | 0.803 | 0.447 |
-| h=20 | 4.4% | 6.8% | 0.386 | 0.139 |
-
-**Verdict:** PASS — both OLS (4.4%) and NW (6.8%) reject ≤ 12 % at h=20.
-
----
-
 ## Test 3 — Noise-Factor Relabelling
+
+`true_edge` is the mean IC on a fresh 5× longer market, now with a 95 % interval and a minimum-effect gate. A factor has a *real* edge only if the interval excludes zero **and** the point estimate clears the minimum effect size (0.0050).
 
 | Metric | Value |
 |--------|-------|
 | Total noise factors | 250 |
-| Pure-null (true_edge ≈ 0 AND oracle corr < 0.3) | 10 |
-| Ambiguous (true_edge > 0 or oracle corr ≥ 0.3) | 240 |
-| Naive |t|>2 FP (all noise) | 35.6% |
-| Naive |t|>2 FP (pure-null only) | 0.0% |
+| true_edge method | `nonoverlap` |
+| Minimum effect size | 0.0050 |
+| Oracle-corr cut | 0.30 |
+| Recovered (real, oracle corr ≥ 0.30) | 171 |
+| Unplanted edge (real, no oracle corr) | 11 |
+| Null (no real edge) | 68 |
+| Naive \|t\|>2 FP (all noise) | 35.6% |
+| Naive \|t\|>2 FP (null bucket) | 7.4% |
 | true_edge mean (all noise) | -0.0026 |
 | true_edge std (all noise) | 0.0366 |
 
-**Verdict:** PASS — pure-null FP = 0.0%. Ambiguous factors (240) account for inflated raw FP (35.6%).
-
----
-
-## Test 4 — Scale with Parallelism
-
-| Metric | Value |
-|--------|-------|
-| Seeds completed | 10 |
-| Total factors | 2000 |
-| Total rejected | 841 |
-| FP mean | 42.0% |
-| FP 95% CI | [29.7%, 54.4%] |
-| Wall-clock time | 502.9s |
-
-**Verdict:** WARN — FP = 42.0% [95% CI 29.7%–54.4%]; lower bound > 10 %. Baseline over-rejects strongly.
+**Verdict:** PASS — null-bucket FP = 7.4%. Recovered 171, unplanted edge 11, null 68 of 250.
 
 ---
 
@@ -79,7 +31,7 @@ Signal on date `d` predicts return `price[d+1]/price[d] - 1`.
 
 | Test | Verdict |
 |------|---------|
-| 1 Alignment | PASS — alignment looks correct. |
-| 2 Null calibration | PASS — both OLS (4.4%) and NW (6.8%) reject ≤ 12 % at h=20. |
-| 3 Noise relabelling | PASS — pure-null FP = 0.0%. Ambiguous factors (240) account for inflated raw FP  |
-| 4 Scale | WARN — FP = 42.0% [95% CI 29.7%–54.4%]; lower bound > 10 %. Baseline over-reject |
+| 1 Alignment | not run |
+| 2 Null calibration | not run |
+| 3 Noise relabelling | PASS — null-bucket FP = 7.4%. Recovered 171, unplanted edge 11, null 68 of 250. |
+| 4 Scale | not run |

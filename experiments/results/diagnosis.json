@@ -1,150 +1,22 @@
 {
-  "test1": {
-    "ic_future_leak": 0.999999999998961,
-    "ic_todays_return_null": -0.021397855859755566,
-    "ic_gaussian_noise": 0.019935656510879803,
-    "alignment_rows": [
-      {
-        "signal_date": "2015-01-02",
-        "return_start": "2015-01-02",
-        "return_end": "2015-01-05"
-      },
-      {
-        "signal_date": "2015-01-05",
-        "return_start": "2015-01-05",
-        "return_end": "2015-01-06"
-      },
-      {
-        "signal_date": "2015-01-06",
-        "return_start": "2015-01-06",
-        "return_end": "2015-01-07"
-      },
-      {
-        "signal_date": "2015-01-07",
-        "return_start": "2015-01-07",
-        "return_end": "2015-01-08"
-      },
-      {
-        "signal_date": "2015-01-08",
-        "return_start": "2015-01-08",
-        "return_end": "2015-01-09"
-      }
-    ],
-    "verdict": "PASS \u2014 alignment looks correct."
-  },
-  "test2": {
-    "n_trials": 1000,
-    "summary": [
-      {
-        "horizon": 1,
-        "n_finite_ols": 1000,
-        "n_finite_nw": 1000,
-        "reject_rate_ols": 0.042,
-        "reject_rate_nw": 0.044,
-        "ks_pvalue_ols": 0.7001042720577888,
-        "ks_pvalue_nw": 0.7419642683484438
-      },
-      {
-        "horizon": 5,
-        "n_finite_ols": 1000,
-        "n_finite_nw": 1000,
-        "reject_rate_ols": 0.042,
-        "reject_rate_nw": 0.045,
-        "ks_pvalue_ols": 0.08227727158902054,
-        "ks_pvalue_nw": 0.09483279217388685
-      },
-      {
-        "horizon": 10,
-        "n_finite_ols": 1000,
-        "n_finite_nw": 1000,
-        "reject_rate_ols": 0.036,
-        "reject_rate_nw": 0.049,
-        "ks_pvalue_ols": 0.8029793036842856,
-        "ks_pvalue_nw": 0.44739564249900976
-      },
-      {
-        "horizon": 20,
-        "n_finite_ols": 1000,
-        "n_finite_nw": 1000,
-        "reject_rate_ols": 0.044,
-        "reject_rate_nw": 0.068,
-        "ks_pvalue_ols": 0.38576804059767045,
-        "ks_pvalue_nw": 0.13853379392647758
-      }
-    ],
-    "verdict": "PASS \u2014 both OLS (4.4%) and NW (6.8%) reject \u2264 12 % at h=20."
-  },
+  "test1": {},
+  "test2": {},
   "test3": {
     "n_total": 250,
-    "n_pure_null": 10,
-    "n_ambiguous": 240,
+    "method": "nonoverlap",
+    "min_effect": 0.005,
+    "oracle_corr_cut": 0.3,
+    "n_recovered": 171,
+    "n_unplanted": 11,
+    "n_null": 68,
+    "n_pure_null": 68,
+    "n_ambiguous": 182,
     "fp_all_noise": 0.356,
-    "fp_pure_null": 0.0,
+    "fp_pure_null": 0.07352941176470588,
+    "n_ci_excludes_zero": 182,
     "true_edge_mean": -0.0025833311019827373,
     "true_edge_std": 0.0365801377697504,
-    "verdict": "PASS \u2014 pure-null FP = 0.0%. Ambiguous factors (240) account for inflated raw FP (35.6%)."
+    "verdict": "PASS \u2014 null-bucket FP = 7.4%. Recovered 171, unplanted edge 11, null 68 of 250."
   },
-  "test4": {
-    "n_seeds_done": 10,
-    "total_factors": 2000,
-    "total_rejected": 841,
-    "fp_mean": 0.4205,
-    "fp_std": 0.17324436819449893,
-    "fp_ci_95_lo": 0.29656844479154065,
-    "fp_ci_95_hi": 0.5444315552084593,
-    "elapsed_s": 502.92578629999934,
-    "per_seed": [
-      {
-        "seed": 1,
-        "n_ok": 200,
-        "n_reject": 46
-      },
-      {
-        "seed": 2,
-        "n_ok": 200,
-        "n_reject": 135
-      },
-      {
-        "seed": 3,
-        "n_ok": 200,
-        "n_reject": 87
-      },
-      {
-        "seed": 4,
-        "n_ok": 200,
-        "n_reject": 103
-      },
-      {
-        "seed": 5,
-        "n_ok": 200,
-        "n_reject": 90
-      },
-      {
-        "seed": 6,
-        "n_ok": 200,
-        "n_reject": 48
-      },
-      {
-        "seed": 7,
-        "n_ok": 200,
-        "n_reject": 143
-      },
-      {
-        "seed": 8,
-        "n_ok": 200,
-        "n_reject": 76
-      },
-      {
-        "seed": 9,
-        "n_ok": 200,
-        "n_reject": 56
-      },
-      {
-        "seed": 10,
-        "n_ok": 200,
-        "n_reject": 57
-      }
-    ],
-    "verdict": "WARN \u2014 FP = 42.0% [95% CI 29.7%\u201354.4%]; lower bound > 10 %. Baseline over-rejects strongly."
-  }
+  "test4": {}
 }

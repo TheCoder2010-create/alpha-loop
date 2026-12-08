@@ -380,7 +380,14 @@ def test_a_null_fp(
 # ═══════════════════════════════════════════════════════════════════════════
 
 def test_b_autocorr_null(n_sims: int = 2000) -> dict[str, Any]:
-    """Rolling-mean-of-noise signals, fully in-memory IC series."""
+    """Rolling-mean-of-noise signals, fully in-memory IC series.
+
+    This function is the *baseline*: its criterion (NW t-statistic, lag
+    ``max(w, h)``) and its pass thresholds are deliberately unchanged.  The
+    four-method comparison that replaces it — size, uniformity, power, and the
+    written decision table — lives in ``experiments/test_b_methods.py`` on top
+    of ``alphaloop.inference``; see ``experiments/results/test_b_methods.md``.
+    """
     print(f"\n── Test B: Autocorrelated Null Signals ({n_sims} sims) ──────────────")
 
     seed = 77
