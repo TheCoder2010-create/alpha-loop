@@ -7,7 +7,7 @@ Test strategy
 3. Oracle factors: true_edge is positive for strong/weak; oracle recovers itself.
 4. Noise factor: true_edge ≈ 0; does NOT recover the oracle.
 5. Interaction oracle: true_edge positive.
-6. Decaying oracle: IC positive on first half, lower on second half.
+6. Decaying oracle removed in bench-v1 (it duplicated the ``strong`` source).
 7. Seed variation: different seeds produce different markets.
 8. Truth manifest: written outside data/; contains expected fields.
 """
@@ -218,33 +218,17 @@ def test_interaction_oracle_true_edge_positive() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 8. Decaying oracle has declining IC over time
+# 8. Decaying signal removed in bench-v1
 # ---------------------------------------------------------------------------
 
-def test_decaying_signal_ic_higher_in_first_half() -> None:
-    """Decaying oracle should have higher IC in the first half than second half."""
-    from bench.market import _generate_core, _sample_planted_params
-    from bench.truth import _exec_factor, _normalise_signals
-
-    # Use a longer market so both halves have enough data.
-    cfg = MarketConfig(n_assets=20, n_days=600)
-    generate(_SEED, cfg)
-    params = load_params(_SEED)
-
-    # Regenerate so we control params precisely.
-    md = _generate_core(_SEED, cfg, params)
-    src = oracle_source("decaying", _SEED)
-    data = _pack_md(md)
-    raw = _exec_factor(src, data)
-    signals = _normalise_signals(raw, md)
-    ic_series = compute_ic_series(signals, md.close).dropna()
-
-    n = len(ic_series)
-    first_half = float(ic_series.iloc[:n // 2].mean())
-    second_half = float(ic_series.iloc[n // 2:].mean())
-    # First half IC should be higher (signal decays).
-    assert first_half > second_half, \
-        f"expected IC to decay: first_half={first_half:.4f}, second_half={second_half:.4f}"
+def test_decaying_signal_removed() -> None:
+    """``decaying`` was dropped: its oracle duplicated the ``strong`` source."""
+    assert "decaying" not in SIGNAL_NAMES
+    with pytest.raises(ValueError):
+        oracle_source("decaying", _SEED)
+    generate(_SEED, _FAST_CFG)
+    # Legacy manifest field is still readable and is never planted.
+    assert load_params(_SEED).decaying_beta0 == 0.0
 
 
 # ---------------------------------------------------------------------------

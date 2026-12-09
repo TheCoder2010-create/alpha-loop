@@ -69,6 +69,11 @@ def _fast_cfg() -> EvaluatorConfig:
     return EvaluatorConfig(folds=3, horizon_days=5, embargo_days=1)
 
 
+def test_default_gating_horizon_is_one() -> None:
+    """bench-v1 gates at a single horizon, h = 1 (item 2)."""
+    assert EvaluatorConfig().horizon_days == 1
+
+
 # ---------------------------------------------------------------------------
 # 1. evaluate() returns valid EvalResult structure
 # ---------------------------------------------------------------------------

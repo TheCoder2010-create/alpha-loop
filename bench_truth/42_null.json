@@ -24,7 +24,7 @@
     "interaction_vol_percentile": 50.681504408762876,
     "interaction_vol_lookback": 17,
     "interaction_beta": 0.0,
-    "decaying_window": 6,
+    "decaying_window": 5,
     "decaying_beta0": 0.0,
     "is_null": true
   }

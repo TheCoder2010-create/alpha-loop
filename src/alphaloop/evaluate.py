@@ -53,7 +53,9 @@ def _find_binary() -> Path:
 class EvaluatorConfig:
     """Knobs forwarded to qfactor."""
     folds: int = 5
-    horizon_days: int = 20
+    # bench-v1 gates at a single horizon, h = 1.  h = 5 is descriptive only and
+    # must not be used for admission.
+    horizon_days: int = 1
     embargo_days: int = 5
     binary: Path = field(default_factory=_find_binary)
     timeout_seconds: float = 60.0

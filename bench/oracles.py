@@ -23,7 +23,10 @@ from __future__ import annotations
 from alphaloop.factor import Factor
 from bench.market import load_params
 
-SIGNAL_NAMES: tuple[str, ...] = ("strong", "weak", "interaction", "decaying")
+#: ``decaying`` was removed in bench-v1: its oracle was the same momentum
+#: construction as ``strong`` (``|rho| = 1``), so it could not be a distinct
+#: signal family.  Old manifests keep the ``decaying_beta0`` field harmlessly.
+SIGNAL_NAMES: tuple[str, ...] = ("strong", "weak", "interaction")
 
 
 # ---------------------------------------------------------------------------
@@ -95,19 +98,6 @@ def calc(data):
 """
 
 
-def _decaying_source(window: int) -> str:
-    return f"""\
-def calc(data):
-    import pandas as pd
-    import numpy as np
-    close = data["close"]
-    raw = close.pct_change({window})
-    mu = raw.mean(axis=1)
-    sd = raw.std(axis=1).replace(0, np.nan)
-    return raw.sub(mu, axis=0).div(sd, axis=0)
-"""
-
-
 # ---------------------------------------------------------------------------
 # Public functions
 # ---------------------------------------------------------------------------
@@ -126,9 +116,6 @@ def oracle_source(signal_name: str, seed: int) -> str:
             params.interaction_vol_lookback,
             params.interaction_vol_percentile,
         )
-    if signal_name == "decaying":
-        return _decaying_source(params.decaying_window)
-
     raise ValueError(
         f"Unknown signal '{signal_name}'. Valid: {SIGNAL_NAMES}"
     )
@@ -141,7 +128,6 @@ def make_factor(signal_name: str, seed: int) -> Factor:
         "strong": lambda p: p.strong_window,
         "weak": lambda p: p.weak_vol_window,
         "interaction": lambda p: p.interaction_vol_lookback,
-        "decaying": lambda p: p.decaying_window,
     }
     params = load_params(seed)
     window = window_map[signal_name](params)

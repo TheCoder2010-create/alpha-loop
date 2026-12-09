@@ -71,7 +71,9 @@ class MarketConfig:
     target_ic_strong: float = 0.04
     target_ic_weak: float = 0.015
     target_ic_interaction: float = 0.025
-    # Decaying signal: IC decays from this value to ~0 over n_days.
+    # Legacy: the decaying signal was removed in bench-v1 (its oracle was the
+    # same construction as ``strong``).  The field is kept only so manifests
+    # written before the removal still load; it is never sampled or injected.
     target_ic_decaying_start: float = 0.035
 
     # Volume parameters.
@@ -126,7 +128,7 @@ class PlantedParams:
     interaction_vol_lookback: int = 20
     interaction_beta: float = 0.0
 
-    # decaying: initial beta, decays linearly to zero
+    # Legacy fields kept for manifest compatibility; ignored by the generator.
     decaying_window: int = 5
     decaying_beta0: float = 0.0
 
@@ -166,16 +168,15 @@ def _sample_planted_params(
     ic_i = cfg.target_ic_interaction
     interaction_beta = ic_i * daily_vol / math.sqrt(1 - ic_i ** 2 + 1e-9)
 
-    # --- decaying signal ---
-    decaying_window = int(rng.integers(4, 7))
-    ic_d0 = cfg.target_ic_decaying_start
-    decaying_beta0 = ic_d0 * daily_vol / math.sqrt(1 - ic_d0 ** 2 + 1e-9)
+    # --- decaying signal (removed in bench-v1) ----------------------------
+    # ``_decaying_source`` duplicated the strong momentum oracle, so the signal
+    # could not be a distinct family.  No parameters are drawn and nothing is
+    # injected below.
 
     if null:
         strong_beta = 0.0
         weak_beta = 0.0
         interaction_beta = 0.0
-        decaying_beta0 = 0.0
 
     return PlantedParams(
         strong_window=strong_window,
@@ -187,8 +188,6 @@ def _sample_planted_params(
         interaction_vol_percentile=interaction_vol_percentile,
         interaction_vol_lookback=interaction_vol_lookback,
         interaction_beta=interaction_beta,
-        decaying_window=decaying_window,
-        decaying_beta0=decaying_beta0,
         is_null=null,
     )
 
@@ -282,9 +281,6 @@ def _generate_core(
 
     z_int = z_s * high_vol_regime
 
-    # decaying: same as strong but beta fades linearly
-    decay_schedule = np.linspace(1.0, 0.0, n)  # shape (n,)
-
     # ── Inject planted signal into returns ───────────────────────────────
     # Return at t = noise[t] + beta_s * z_s[t-1] + beta_w * z_w[t-1] + ...
     # (z values at t-1 predict returns at t)
@@ -304,12 +300,6 @@ def _generate_core(
         if not np.all(np.isnan(z_int[t - 1])):
             zi = np.nan_to_num(z_int[t - 1])
             signal_component[t] += params.interaction_beta * zi
-
-        # decaying: beta decays linearly
-        decaying_beta_t = params.decaying_beta0 * decay_schedule[t]
-        if not np.all(np.isnan(z_s[t - 1])):
-            zs = np.nan_to_num(z_s[t - 1])
-            signal_component[t] += decaying_beta_t * zs
 
     # Final log returns with signal baked in.
     final_log_ret = pure_log_ret + signal_component  # shape (n, a)
@@ -366,7 +356,7 @@ def generate(
     seed: int,
     cfg: MarketConfig | None = None,
 ) -> MarketData:
-    """Generate a seeded synthetic market with all four planted signals.
+    """Generate a seeded synthetic market with the three planted signals.
 
     Writes bench_truth/<seed>.json with planted parameters.
     Returns MarketData with OHLCV panels.

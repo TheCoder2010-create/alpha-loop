@@ -192,3 +192,27 @@ The mean interval is a percentile bootstrap resampling whole seeds
   Item 2 and item 7 are structural changes and must also be applied.
 - If any of items 1/3/4 fails, no tag is created and
   `docs/benchmark_changes.md` states which rule blocked it.
+
+## Operational clarifications (added before any simulation was run)
+
+These settle implementation details the rules above leave open. They change no
+threshold, size, metric or pass rule.
+
+- **Factor-library warm-up = 60 days, not 40.** `experiments/naive_baseline.py`
+  `_rand_source` kind 3 (volatility ratio) uses
+  `lb2 = max(2 * lookback, lookback2 + 1)`, which reaches 58 rows before its
+  first finite value; with 40 warm-up days `make_cell` could not produce the
+  pre-registered number of scored dates. The scored window is still exactly the
+  chosen number of dates at the end of the panel, so the size matches item 1.
+- **Library factor failures.** A factor that raises, or whose signal panel has
+  no finite value, is assigned selection `p = 1`, no validation, and is never
+  admitted. The false-discovery proportion denominator stays at 1000 for every
+  seed.
+- **Slice indices.** Scored dates are the trailing `scored dates*` IC values.
+  Selection is `[0, floor(0.70 * n))`; one date is embargoed; validation is
+  `[floor(0.70 * n) + 1, n)`. Each slice is re-normalised before its own test.
+- **1/assets check.** Per-date IC standard deviation at `scored dates = 1000`
+  is `sd_over_draws(mean IC) * sqrt(1000)`, and the OLS slope and ratios use
+  that value.
+- **Item 5 effective tests.** `k = 1 / mean(rho_ij^2)` over `i < j`, with
+  `|rho| > 0.9` clusters built by union-find on the same correlation matrix.
