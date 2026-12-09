@@ -126,12 +126,22 @@ Rule: null = interval covers 0; gray = interval excludes 0 but 0 < |edge| < min-
 
 ## F. Null-market false positives of the random library
 
+250 random library factors per seed on the null market, `nonoverlap`
+
 | h | factors | rejections | FP, exact | per-seed range |
 |---|---|---|---|---|
 | 1 | 1250 | 70 | 5.60% [4.39%, 7.02%] | 0.8%–19.2% |
 | 5 | 1250 | 43 | 3.44% [2.50%, 4.61%] | 0.0%–6.0% |
 
-**Verdict:** pooled FP is compatible with the nominal 5 % at h = 1 (5.60%, exact [4.39%, 7.02%]) and conservative at h = 5 (3.44%), *but the pooled interval is not a valid measure of precision*: the 250 factors in a seed share one 122-day return window and are near-duplicates of a few constructions (momentum at many lookbacks, reversal at many lookbacks), so they are not 1250 independent trials. Between seeds the rate ranges 0.8%–19.2% at h = 1, and seed 3 alone contributes 48/250 = 19.2%; re-drawing only the market noise for the same seed and the same factors moves that count between 0 and 8 rejections, so the outlier is a property of the drawn window, not of the gate. With five seeds a cluster interval is too wide to be informative, and a single-seed benchmark can land anywhere in that range.
+Stride sensitivity at h = 1: same factors, same 122-date IC series, only the subsampling width changes. `w = 1` is outside the validated `{5, 10, 20}` size grid.
+
+| w | stride | factors | rejections | FP, exact | per-seed range |
+|---|---|---|---|---|---|
+| 1 | 1 | 1250 | 70 | 5.60% [4.39%, 7.02%] | 0.8%–19.2% |
+| 5 | 5 | 1250 | 112 | 8.96% [7.43%, 10.68%] | 0.4%–38.0% |
+| 10 | 10 | 1250 | 35 | 2.80% [1.96%, 3.87%] | 0.8%–4.8% |
+
+**Verdict:** the first table uses `w = 1`, which is *outside* the validated `w in {5, 10, 20}` grid — it is the most powerful and least conservative setting, and there the gate is compatible with nominal at h = 1 (5.60%, exact [4.39%, 7.02%]) and conservative at h = 5 (3.44%). At the validated operating point it is not size-correct: the same IC series subsampled every 5th date rejects 8.96% (112/1250), 38.0% of that in seed 3 alone (95/250), while stride 10 falls back to 2.80% (35/1250) — so the failure is neither a uniform size shift nor the ordinary power loss of a smaller effective sample, and its mechanism is unresolved. The pooled binomial intervals are also not precision statements: a seed's 250 factors share one 122-day return window and are near-duplicates of a few constructions, the per-seed rate at `w = 1` ranges 0.8%–19.2%, and re-drawing only the market noise moves seed 3's count between 0 and 8 rejections.
 
 ## Recommended benchmark changes (not applied)
 
@@ -141,6 +151,6 @@ Rule: null = interval covers 0; gray = interval excludes 0 but 0 < |edge| < min-
 - Keep but strengthen: `strong` (1.2× stronger signal is enough).
 - Do not add assets to buy power: per-date IC noise falls only as 1/sqrt(A-1), so the 5x-asset route is the most expensive lever for every signal; longer series is uniformly cheaper (a 2x series nearly doubles non-overlapping observations at h = 1 and h = 5).
 - Treat the minimum-effect threshold as inert at the current precision: at n = 122 any interval that excludes zero already implies |edge| > 0.04 at h = 1, so the gray zone is empty and 0.005 vs 0.01 changes no label. Either raise the scored window (~2000 dates would put the half-width below 0.01) or define the gray zone on the point estimate rather than on significance.
-- Do not report the null-market false-positive rate as a single binomial interval over factors. The 250 factors in a seed share one 122-day return window and are near-duplicates of a few constructions, so 1250 'trials' is a large overstatement of the independent information; the per-seed rate ranges 0.8%–19.2% at h = 1 and one seed of five sits at four times nominal. Use at least 10-20 design seeds, report every seed's rate, and treat the pooled rate as a description of these draws rather than a calibrated size.
+- Do not report the null-market false-positive rate as a single binomial interval over factors. The 250 factors in a seed share one 122-day return window and are near-duplicates of a few constructions, so 1250 'trials' is a large overstatement of the independent information; the per-seed rate at h = 1 with `w = 1` ranges 0.8%–19.2% and one seed of five sits near four times nominal. Use at least 10-20 design seeds, report every seed's rate, and treat the pooled rate as a description of these draws rather than a calibrated size.
 - Publish detection power next to every recovery count, because the gate's power at the benchmark size is low even for economically large edges: at h = 1, IC = 0.04 is detected only 49.5% of the time at n = 122 and 78.2% at n = 244, and at h = 5 even IC = 0.04 reaches only 40.5% at n = 488.
-- Run the gate at the stride it will actually use. The power numbers above use `w = 1`, so every IC date enters the test; the validated size grid starts at `w = 5`, where `max(w, h)` subsampling keeps only a fifth of the dates at h = 1 and a twentieth at h = 5. Either add `w = 1` to the size grid and re-validate, or measure power at the operating `w` — the current combination of a size study over `w >= 5` and a power study at `w = 1` describes no single configuration.
+- Do not ship `nonoverlap` at `w >= 5` until its size is established at that operating point. The power study above uses `w = 1` (stride `h`), which is outside the validated `w in {5, 10, 20}` grid, and on the null market the same IC series rejects 5.60% at stride 1, 8.96% at stride 5 (38.0% in seed 3 alone) and 2.80% at stride 10 — non-monotone, so this is not simply the cost of a smaller effective sample, and the mechanism must be explained before the gate certifies anything. Either add `w = 1` to the size grid and re-validate, or measure both size and power at the `w` the evaluator actually uses; the current combination of a size study over `w >= 5` and a power study at `w = 1` describes no single configuration.

@@ -72,6 +72,7 @@ ALPHA = 0.05
 RHOS: tuple[float, ...] = (0.0, 0.005, 0.01, 0.015, 0.02, 0.03, 0.04)
 HORIZONS: tuple[int, ...] = (1, 5)
 LENGTHS: tuple[int, ...] = (122, 244, 488)
+STRIDE_W: tuple[int, ...] = (1, 5, 10)   # `nonoverlap` widths for the F stride study
 N_SIMS = 2000
 MIN_EFFECTS: tuple[float, ...] = (0.005, 0.01)
 CORR_THRESHOLDS: tuple[float, ...] = (0.3, 0.5, 0.7)
@@ -547,8 +548,13 @@ def _null_fp_seed(seed: int) -> dict[str, Any]:
     md = _generate_core(seed, MKT_CFG, params)
     pv = _PanelView(md)
     close = md.close.values.astype(float)
+    fwd_by_h = {h: forward_return_panel(close, h) for h in HORIZONS}
 
-    counts = {h: [0, 0] for h in HORIZONS}
+    # (w, h) cells: the benchmark horizon column at stride h, plus the same
+    # h = 1 series subsampled at the validated widths.
+    configs = [(1, h) for h in HORIZONS] + [(w, 1) for w in STRIDE_W if w != 1]
+    counts = {f"{w}-{h}": [0, 0] for w, h in configs}
+
     for i in range(N_NULL_FACTORS):
         src = nb._rand_source(seed * 100_000 + i)
         try:
@@ -556,38 +562,40 @@ def _null_fp_seed(seed: int) -> dict[str, Any]:
         except Exception:
             continue
         s = sig.values.astype(float)
-        for h in HORIZONS:
-            if not np.isfinite(s).any():
+        if not np.isfinite(s).any():
+            continue
+        for w, h in configs:
+            try:
+                cell = make_cell(w, h, s, fwd_by_h[h], N_BENCH)
+            except ValueError:
                 continue
-            fwd = forward_return_panel(close, h)
-            cell = make_cell(1, h, s, fwd, N_BENCH)
             p = p_nonoverlap(cell)
-            counts[h][1] += 1
+            counts[f"{w}-{h}"][1] += 1
             if math.isfinite(p) and p < ALPHA:
-                counts[h][0] += 1
-    return {"seed": seed, "counts": {str(h): counts[h] for h in HORIZONS}}
+                counts[f"{w}-{h}"][0] += 1
+    return {"seed": seed, "counts": counts}
 
 
 def section_f() -> dict[str, Any]:
     with ProcessPoolExecutor(max_workers=len(DESIGN_SEEDS)) as pool:
         per_seed = list(pool.map(_null_fp_seed, DESIGN_SEEDS))
-    out = {}
-    for h in HORIZONS:
-        ks = [s["counts"][str(h)][0] for s in per_seed]
-        ns = [s["counts"][str(h)][1] for s in per_seed]
+
+    def agg(key: str) -> dict[str, Any]:
+        ks = [s["counts"][key][0] for s in per_seed]
+        ns = [s["counts"][key][1] for s in per_seed]
         rates = [k / n for k, n in zip(ks, ns) if n]
         m = float(np.mean(rates))
         sd = float(np.std(rates, ddof=1)) if len(rates) > 1 else float("nan")
         half = (float(stats.t.ppf(0.975, len(rates) - 1) * sd / math.sqrt(len(rates)))
                 if len(rates) > 1 else float("nan"))
-        out[str(h)] = {
-            **rate(sum(ks), sum(ns)),
-            "per_seed": rates,
-            "cluster_mean": m,
-            "cluster_lo": m - half,
-            "cluster_hi": m + half,
-        }
-    return {"per_seed": per_seed, "by_horizon": out}
+        return {**rate(sum(ks), sum(ns)), "per_seed": rates,
+                "cluster_mean": m, "cluster_lo": m - half, "cluster_hi": m + half}
+
+    return {
+        "per_seed": per_seed,
+        "by_horizon": {str(h): agg(f"1-{h}") for h in HORIZONS},
+        "by_stride": {str(w): agg(f"{w}-1") for w in STRIDE_W},
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -780,6 +788,9 @@ def render_markdown(res: dict[str, Any]) -> str:
     # --- F -----------------------------------------------------------------
     L.append("## F. Null-market false positives of the random library")
     L.append("")
+    L.append(f"{N_NULL_FACTORS} random library factors per seed on the null market, "
+             f"`nonoverlap`")
+    L.append("")
     L.append("| h | factors | rejections | FP, exact | per-seed range |")
     L.append("|---|---|---|---|---|")
     for h in HORIZONS:
@@ -789,24 +800,45 @@ def render_markdown(res: dict[str, Any]) -> str:
                  f"[{_pct(r['lo'], 2)}, {_pct(r['hi'], 2)}] | "
                  f"{_pct(min(ps))}–{_pct(max(ps))} |")
     L.append("")
+    L.append("Stride sensitivity at h = 1: same factors, same 122-date IC series, "
+             "only the subsampling width changes. `w = 1` is outside the validated "
+             "`{5, 10, 20}` size grid.")
+    L.append("")
+    L.append("| w | stride | factors | rejections | FP, exact | per-seed range |")
+    L.append("|---|---|---|---|---|---|")
+    for w in STRIDE_W:
+        r = f["by_stride"][str(w)]
+        ps = r["per_seed"]
+        L.append(f"| {w} | {max(w, 1)} | {r['n']} | {r['k']} | {_pct(r['rate'], 2)} "
+                 f"[{_pct(r['lo'], 2)}, {_pct(r['hi'], 2)}] | "
+                 f"{_pct(min(ps))}–{_pct(max(ps))} |")
+    L.append("")
     f1, f5 = f["by_horizon"]["1"], f["by_horizon"]["5"]
+    s1, s5, s10 = (f["by_stride"]["1"], f["by_stride"]["5"], f["by_stride"]["10"])
     worst_i = int(np.argmax(f1["per_seed"]))
     worst_seed = DESIGN_SEEDS[worst_i]
-    worst_k = f["per_seed"][worst_i]["counts"]["1"][0]
-    L.append(f"**Verdict:** pooled FP is compatible with the nominal 5 % at h = 1 "
-             f"({_pct(f1['rate'], 2)}, exact [{_pct(f1['lo'], 2)}, {_pct(f1['hi'], 2)}]) "
-             f"and conservative at h = 5 ({_pct(f5['rate'], 2)}), *but the pooled "
-             f"interval is not a valid measure of precision*: the 250 factors in a seed "
-             f"share one 122-day return window and are near-duplicates of a few "
-             f"constructions (momentum at many lookbacks, reversal at many lookbacks), "
-             f"so they are not 1250 independent trials. Between seeds the rate ranges "
-             f"{_pct(min(f1['per_seed']))}–{_pct(max(f1['per_seed']))} at h = 1, and "
-             f"seed {worst_seed} alone contributes {worst_k}/250 = "
-             f"{_pct(f1['per_seed'][worst_i])}; re-drawing only the market noise for the "
-             f"same seed and the same factors moves that count between 0 and 8 "
-             f"rejections, so the outlier is a property of the drawn window, not of the "
-             f"gate. With five seeds a cluster interval is too wide to be informative, "
-             f"and a single-seed benchmark can land anywhere in that range.")
+    worst_k = f["per_seed"][worst_i]["counts"]["1-1"][0]
+    i5 = int(np.argmax(s5["per_seed"]))
+    seed5 = DESIGN_SEEDS[i5]
+    k5 = f["per_seed"][i5]["counts"]["5-1"][0]
+    L.append(f"**Verdict:** the first table uses `w = 1`, which is *outside* the "
+             f"validated `w in {{5, 10, 20}}` grid — it is the most powerful and least "
+             f"conservative setting, and there the gate is compatible with nominal at "
+             f"h = 1 ({_pct(f1['rate'], 2)}, exact [{_pct(f1['lo'], 2)}, "
+             f"{_pct(f1['hi'], 2)}]) and conservative at h = 5 ({_pct(f5['rate'], 2)}). "
+             f"At the validated operating point it is not size-correct: the same IC "
+             f"series subsampled every 5th date rejects {_pct(s5['rate'], 2)} "
+             f"({s5['k']}/{s5['n']}), {_pct(s5['per_seed'][i5])} of that in seed "
+             f"{seed5} alone ({k5}/{N_NULL_FACTORS}), while stride 10 falls back to "
+             f"{_pct(s10['rate'], 2)} ({s10['k']}/{s10['n']}) — so the failure is "
+             f"neither a uniform size shift nor the ordinary power loss of a smaller "
+             f"effective sample, and its mechanism is unresolved. The pooled binomial "
+             f"intervals are also not precision statements: a seed's 250 factors share "
+             f"one 122-day return window and are near-duplicates of a few constructions, "
+             f"the per-seed rate at `w = 1` ranges "
+             f"{_pct(min(f1['per_seed']))}–{_pct(max(f1['per_seed']))}, and re-drawing "
+             f"only the market noise moves seed {worst_seed}'s count between 0 and 8 "
+             f"rejections.")
     L.append("")
 
     # --- recommendations ---------------------------------------------------
@@ -876,10 +908,11 @@ def _recommendations(res: dict[str, Any]) -> list[str]:
         "Do not report the null-market false-positive rate as a single binomial "
         "interval over factors. The 250 factors in a seed share one 122-day return "
         "window and are near-duplicates of a few constructions, so 1250 'trials' is a "
-        "large overstatement of the independent information; the per-seed rate ranges "
+        "large overstatement of the independent information; the per-seed rate at "
+        "h = 1 with `w = 1` ranges "
         f"{_pct(min(res['f']['by_horizon']['1']['per_seed']))}–"
-        f"{_pct(max(res['f']['by_horizon']['1']['per_seed']))} at h = 1 and one seed of "
-        "five sits at four times nominal. Use at least 10-20 design seeds, report every "
+        f"{_pct(max(res['f']['by_horizon']['1']['per_seed']))} and one seed of five "
+        "sits near four times nominal. Use at least 10-20 design seeds, report every "
         "seed's rate, and treat the pooled rate as a description of these draws rather "
         "than a calibrated size.")
 
@@ -892,14 +925,22 @@ def _recommendations(res: dict[str, Any]) -> list[str]:
         f"at n = 122 and {_pct(h1_04['reject']['244']['rate'])} at n = 244, and at h = 5 "
         f"even IC = 0.04 reaches only {_pct(h5_04['reject']['488']['rate'])} at n = 488.")
 
+    s1 = res["f"]["by_stride"]["1"]
+    s5 = res["f"]["by_stride"]["5"]
+    s10 = res["f"]["by_stride"]["10"]
+    i5 = int(np.argmax(s5["per_seed"]))
     recs.append(
-        "Run the gate at the stride it will actually use. The power numbers above use "
-        "`w = 1`, so every IC date enters the test; the validated size grid starts at "
-        "`w = 5`, where `max(w, h)` subsampling keeps only a fifth of the dates at "
-        "h = 1 and a twentieth at h = 5. Either add `w = 1` to the size grid and "
-        "re-validate, or measure power at the operating `w` — the current combination "
-        "of a size study over `w >= 5` and a power study at `w = 1` describes no single "
-        "configuration.")
+        "Do not ship `nonoverlap` at `w >= 5` until its size is established at that "
+        "operating point. The power study above uses `w = 1` (stride `h`), which is "
+        "outside the validated `w in {5, 10, 20}` grid, and on the null market the same "
+        f"IC series rejects {_pct(s1['rate'], 2)} at stride 1, {_pct(s5['rate'], 2)} at "
+        f"stride 5 ({_pct(s5['per_seed'][i5])} in seed {DESIGN_SEEDS[i5]} alone) and "
+        f"{_pct(s10['rate'], 2)} at stride 10 — non-monotone, so this is not simply the "
+        "cost of a smaller effective sample, and the mechanism must be explained before "
+        "the gate certifies anything. Either add `w = 1` to the size grid and "
+        "re-validate, or measure both size and power at the `w` the evaluator actually "
+        "uses; the current combination of a size study over `w >= 5` and a power study "
+        "at `w = 1` describes no single configuration.")
     return recs
 
 
