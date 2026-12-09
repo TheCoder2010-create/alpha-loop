@@ -809,7 +809,7 @@ def render_markdown(res: dict[str, Any]) -> str:
     for w in STRIDE_W:
         r = f["by_stride"][str(w)]
         ps = r["per_seed"]
-        L.append(f"| {w} | {max(w, 1)} | {r['n']} | {r['k']} | {_pct(r['rate'], 2)} "
+        L.append(f"| {w} | {max(w, 1)} | {r['n']} | {r['k']} | {_pct(r['rate'], 1)} "
                  f"[{_pct(r['lo'], 2)}, {_pct(r['hi'], 2)}] | "
                  f"{_pct(min(ps))}–{_pct(max(ps))} |")
     L.append("")
@@ -827,12 +827,13 @@ def render_markdown(res: dict[str, Any]) -> str:
              f"h = 1 ({_pct(f1['rate'], 2)}, exact [{_pct(f1['lo'], 2)}, "
              f"{_pct(f1['hi'], 2)}]) and conservative at h = 5 ({_pct(f5['rate'], 2)}). "
              f"At the validated operating point it is not size-correct: the same IC "
-             f"series subsampled every 5th date rejects {_pct(s5['rate'], 2)} "
+             f"series subsampled every 5th date rejects {_pct(s5['rate'], 1)} "
              f"({s5['k']}/{s5['n']}), {_pct(s5['per_seed'][i5])} of that in seed "
              f"{seed5} alone ({k5}/{N_NULL_FACTORS}), while stride 10 falls back to "
-             f"{_pct(s10['rate'], 2)} ({s10['k']}/{s10['n']}) — so the failure is "
+             f"{_pct(s10['rate'], 1)} ({s10['k']}/{s10['n']}) - so the failure is "
              f"neither a uniform size shift nor the ordinary power loss of a smaller "
-             f"effective sample, and its mechanism is unresolved. The pooled binomial "
+             f"effective sample; diagnosis5 section 2 traces the excess to one market "
+             f"draw, which does not make the gate size-correct. The pooled binomial "
              f"intervals are also not precision statements: a seed's 250 factors share "
              f"one 122-day return window and are near-duplicates of a few constructions, "
              f"the per-seed rate at `w = 1` ranges "
@@ -933,14 +934,17 @@ def _recommendations(res: dict[str, Any]) -> list[str]:
         "Do not ship `nonoverlap` at `w >= 5` until its size is established at that "
         "operating point. The power study above uses `w = 1` (stride `h`), which is "
         "outside the validated `w in {5, 10, 20}` grid, and on the null market the same "
-        f"IC series rejects {_pct(s1['rate'], 2)} at stride 1, {_pct(s5['rate'], 2)} at "
+        f"IC series rejects {_pct(s1['rate'], 1)} at stride 1, {_pct(s5['rate'], 1)} at "
         f"stride 5 ({_pct(s5['per_seed'][i5])} in seed {DESIGN_SEEDS[i5]} alone) and "
-        f"{_pct(s10['rate'], 2)} at stride 10 — non-monotone, so this is not simply the "
-        "cost of a smaller effective sample, and the mechanism must be explained before "
-        "the gate certifies anything. Either add `w = 1` to the size grid and "
-        "re-validate, or measure both size and power at the `w` the evaluator actually "
-        "uses; the current combination of a size study over `w >= 5` and a power study "
-        "at `w = 1` describes no single configuration.")
+        f"{_pct(s10['rate'], 1)} at stride 10 - non-monotone, so this is not simply the "
+        "cost of a smaller effective sample. The excess is concentrated in one market "
+        "draw - seed 3 also rejects at stride 1, and its stride-5 rejections sit in a "
+        "few correlation clusters of near-duplicate factors (diagnosis5 section 2) - "
+        "which is still a draw the benchmark can ship. Either "
+        "add `w = 1` to the size grid and re-validate, or measure both size and power "
+        "at the `w` the evaluator actually uses, with the seed-clustered interval; the "
+        "current combination of a size study over `w >= 5` and a power study at `w = 1` "
+        "describes no single configuration.")
     return recs
 
 
